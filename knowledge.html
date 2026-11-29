@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>小学英语知识点库</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--text:#222;--muted:#666;--line:#e3e6ee;--accent:#3b6fd8;--danger:#c93c3c}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#15171c;--card:#1f2229;--text:#e8e8ec;--muted:#9aa0ac;--line:#2e333d;--accent:#7aa6ff;--danger:#ff7b7b}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);padding:env(safe-area-inset-top,0px) 16px env(safe-area-inset-bottom,0px)}
+header,.bar,.count,main{max-width:900px;margin:0 auto}
+header{padding:20px 0 4px}
+h1{font-size:1.4rem;margin:0 0 4px}
+h2{font-size:1.2rem;margin:0 0 8px}h3{font-size:1rem;margin:16px 0 6px;color:var(--accent)}
+.sub,.muted,.count{color:var(--muted);font-size:.85rem}
+.bar{position:sticky;top:0;background:var(--bg);padding:12px 0;display:grid;grid-template-columns:1fr 1fr;gap:8px;z-index:5}
+.bar input,.bar select,textarea,.modal select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font-size:.95rem;font-family:inherit}
+.bar input{grid-column:1/-1}
+button{padding:8px 14px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-size:.9rem;cursor:pointer}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+button.danger{background:var(--danger)}
+main{display:grid;gap:10px;padding-bottom:40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer}
+.card p{margin:8px 0 0;line-height:1.6;font-size:.95rem}
+.b{display:inline-block;font-size:.75rem;padding:2px 8px;border-radius:999px;margin-right:6px}
+.b.g{background:var(--accent);color:#fff}.b.t{border:1px solid var(--accent);color:var(--accent)}.b.ok{background:#2e9d5b;color:#fff}
+.empty{color:var(--muted);text-align:center;padding:40px 0}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px;z-index:10}
+.modal.hidden{display:none}
+.box{background:var(--card);color:var(--text);border-radius:12px;padding:20px;width:100%;max-width:760px;position:relative}
+.box>.close{position:absolute;top:12px;right:12px;background:transparent;color:var(--muted);border:0;font-size:1.2rem}
+label{display:block;margin:10px 0;font-size:.9rem;color:var(--muted)}
+textarea{resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.kp{line-height:1.7;margin:4px 0 0}
+.ex{line-height:1.8;font-size:.95rem;background:var(--bg);padding:12px;border-radius:8px}
+.q{border-top:1px solid var(--line);padding:10px 0;line-height:1.7;font-size:.95rem}
+.opt{margin:4px 0 4px 8px;color:var(--text)}
+details summary{cursor:pointer;color:var(--accent);margin-top:4px}
+details div{margin-top:4px;font-size:.9rem}
+@media (min-width:600px){.bar{grid-template-columns:1fr 1fr 2fr auto}.bar input{grid-column:auto}}
+</style>
+</head>
+<body>
+<header>
+<h1>小学英语知识点库</h1>
+<div class="sub" id="status">连接中…</div>
+</header>
+<div class="bar">
+<select id="gs" aria-label="年级学期"></select>
+<select id="ts" aria-label="知识点类型"></select>
+<input id="q" type="search" placeholder="搜索关键词">
+<button id="add">＋ 新增</button>
+</div>
+<div class="count" id="cnt"></div>
+<main id="out"></main>
+<div id="modal" class="modal hidden">
+<div class="box"><button class="close" id="close" aria-label="关闭">✕</button><div id="detail"></div></div>
+</div>
+
+<script>
+const GR={"2a":"二年级上册","2b":"二年级下册","3a":"三年级上册","3b":"三年级下册","4a":"四年级上册","4b":"四年级下册","5a":"五年级上册","all":"综合（不分年级）"};
+const GK=Object.keys(GR);
+const TY=["语法","句型","词组短语","发音","词汇","礼仪规范","文化与跨学科","写作与项目"];
+const SEED=[
+["2a","语法","be 动词 is / am / are 的基本用法，人称代词主格（he / she / it）与物主代词（his / her）的区分"],
+["2a","语法","There be 句型初步：使用 There is / There are 描述某处存在某物"],
+["2a","句型","Who's she? She's my mother. | What's his/her name? His/Her name is..."],
+["2a","句型","What does he look like? He is tall. / She is tall and pretty."],
+["2a","句型","Where is Lily? She is at the zoo. | Where are you going? I'm going to the park."],
+["2a","句型","There is a ruler on the desk. / There are pencils in the schoolbag."],
+["2a","词组短语","地点与去向：go to school / park / bookshop / supermarket / hospital"],
+["2a","词组短语","外貌特征：tall and pretty, big and thin, handsome"],
+["2a","词组短语","节日与礼物：Christmas tree, Father Christmas, New Year card, Merry Christmas"],
+["2b","语法","情态动词 can：表达能力及一般疑问句 Can you...?"],
+["2b","语法","天气形容词：rainy / cloudy / snowy / windy / sunny"],
+["2b","语法","时间表达：使用 at + 时间点 表达具体时刻"],
+["2b","句型","Can you play football / ride a bike? Yes, I can. / No, I can't."],
+["2b","句型","What's the weather like in autumn? It's cool and windy."],
+["2b","句型","When do you eat breakfast every day? At 7:10. / When do you go to school? I go to school at 7:00."],
+["2b","句型","What day is it? It's Monday."],
+["2b","词组短语","课外活动：play football, fly a kite, ride a bike, make a model plane, swim, make a snowman"],
+["2b","词组短语","日常作息：get up, eat breakfast, go to school, eat lunch, go home, eat dinner, go to bed"],
+["2b","词组短语","季节与天气：spring, summer, autumn, winter, hot / warm / cool / cold"],
+["3a","语法","指示代词 this（这个）与 that（那个）的区分及单数指示句型"],
+["3a","语法","名词复数：一般名词变复数加 -s（如 cats, birds）"],
+["3a","语法","祈使句与建议：Let's + 动词原形 表达提议"],
+["3a","句型","Hello! I'm Mike Black. | Nice to meet you (too)."],
+["3a","句型","This is my grandma. | Is this your sister? No, it's my cousin. | Is that your brother? Yes, it is."],
+["3a","句型","Do you have a pet? Yes, I do. / No, I don't. | What colour is it? It's orange."],
+["3a","句型","How old are you? I'm five years old. | How many apples? Two."],
+["3a","词组短语","日常文明用语：Nice to meet you, We can share, listen with care, Be careful"],
+["3a","词组短语","动物与植物：red panda, fresh air, plant new trees"],
+["3a","词组短语","购物与生日：How many, Here you are, Happy birthday"],
+["3b","语法","特征描述（have / has）：It has + 形容词 + 身体部位 描述外貌特征"],
+["3b","语法","礼貌请求：Can I...? / Would you like...? 表达借用物品、用餐意愿及选择"],
+["3b","语法","询问价格：How much 用于询问单数或不可数物品的价格"],
+["3b","句型","Your dog is cute. It has a long body and short legs."],
+["3b","句型","Can I use your eraser, please? Sure. Here you are. No problem."],
+["3b","句型","Would you like some noodles? No, thanks. I'd like some meat and rice."],
+["3b","句型","How much is the bread? It's twelve yuan."],
+["3b","词组短语","表达与表达方式：express ourselves, make a card, draw a picture"],
+["3b","词组短语","旧物与分享：old books / toys, keep it"],
+["3b","词组短语","餐饮与健康：knife and fork, healthy food, yummy food"],
+["4a","语法","一般现在时（第三人称单数）：行为动词加 -s/-es（如 reads, helps, plays）"],
+["4a","语法","现在进行时（be + v-ing）：表示此时此刻正在进行的动作"],
+["4a","语法","名词所有格与名词性物主代词：Mum's, mine, yours 表达所属关系"],
+["4a","句型","Zhang Peng often reads books with me. He helps me with Chinese."],
+["4a","句型","There is a playground in my community. I often do sports there."],
+["4a","句型","John is singing songs with Class One. | He/She is cleaning the room now."],
+["4a","句型","Whose dress is it? It's mine. / The blue socks are mine."],
+["4a","句型","Which season do you like? Why? I like winter. I can make a snowman."],
+["4a","词组短语","社区与职业服务：go shopping, take a walk, do sports, see a doctor, community helpers"],
+["4a","词组短语","家务与日常：make the bed, sweep the floor, clean the room, tell a story, do chores"],
+["4a","词组短语","季节活动：fly a kite, make a snowman, take a walk, wear a sweater"],
+["4b","语法","祈使句：肯定祈使句（Please...）与否定祈使句（Don't...）；禁止情态动词 can't"],
+["4b","语法","固定句型 It's time for... / It's time to...：区分后接名词与后接动词原形"],
+["4b","语法","复数物品价格询问：How much are...? 询问复数服装/物品的价格"],
+["4b","句型","Don't be late for class! | You can't take toys to school. | Keep the classroom clean."],
+["4b","句型","What time is it? It's 6 o'clock. It's time for dinner. | It's 7:30. It's time to go to school."],
+["4b","句型","How much are the sunglasses? They're 99 yuan. | Can I buy a new pair? Let me take it."],
+["4b","句型","What animals do you have on the farm? | Can you please pass me the vegetables? | Don't waste food, please."],
+["4b","词组短语","班级/家庭规则：be late for class, be on duty, put back desks and chairs, turn off lights"],
+["4b","词组短语","作息短语：get up, go to school, have class, go home, have dinner, go to bed"],
+["4b","词组短语","农场与购物：a pair of sunglasses, clothes shop, feed the chickens, use chopsticks, waste food"],
+["5a","语法","性格与外貌询问：What's he/she like? 与 What does he look like? 相区别"],
+["5a","语法","情态动词 should / shouldn't：用于提出健康或行为建议"],
+["5a","语法","频度副词 often, usually, sometimes 描述日常活动频率"],
+["5a","语法","There be 一般疑问句：Is there a...? / Are there any...? 询问自然景观"],
+["5a","句型","What's he like? He's tall and strong. Is he good at football? Yes, he is."],
+["5a","句型","You look sad. What's the matter? It's about our school project. | It's important to listen to each other."],
+["5a","句型","What do you have on Wednesdays? I have Chinese, maths, music and PE. | What do you usually do at the weekend? I often play football."],
+["5a","句型","How can we all stay healthy? We should eat healthy food. You shouldn't play on a phone so often."],
+["5a","句型","Is there a waterfall in the forest? Yes, there is. | Are there any famous mountains in the nature park? Yes, there are."],
+["5a","词组短语","品质与特长：tall and strong, hard-working, be good at, make a robot"],
+["5a","词组短语","合作与健康：school project, agree with, listen to each other, healthy habits, stay healthy"],
+["5a","词组短语","自然与环境：nature park, waterfall in the forest, famous mountains, heavy rain"],
+["all","发音","字母 Aa–Zz 的大小写规范笔顺（四线三格占格）及其在单词首尾的基本发音"],
+["all","发音","开音节长元音：a-e（cake, name）、-e（he, she, we）、i-e（kite, nine）、u-e（cute, use）"],
+["all","发音","元音组合：ee / ea（sheep, tea）、ie / igh（pie, night）、oa / ow（coat, snow）、al / au / aw（walk, autumn, draw）、ear（dear, bear）"],
+["all","发音","R 组合元音：ar（farm, card）、er（water, teacher）、or（fork, horse, work, world）、ir / ur（girl, bird, nurse）"],
+["all","发音","辅音组合：ch（teach, chair）、sh（shell, fish）、th（teeth, mother, thin）"],
+["all","发音","同音异形 /eɪ/：a-e（cake）、ai（rain）、ay（play）"],
+["all","发音","同音异形 /iː/：-e（he）、ee（sheep）、ea（tea）"],
+["all","发音","同音异形 /aɪ/：i-e（kite）、ie（pie）、igh（night）"],
+["all","发音","同音异形 /əʊ/：o-e（home）、oa（coat）、ow（snow）"],
+["all","发音","同音异形 /ɜː/：ir（girl）、ur（hurt）、or（在 w 之后，work）"],
+["all","发音","同音异形 /ɔː/：or（fork）、al（walk）、au（autumn）、aw（draw）"],
+["all","发音","同音异形 /uː/：u-e（cute）、oo（cool）"],
+["all","发音","同音异形 /f/：f（fan）、ph（phone）；/k/：c / k（cat, kite）、ck（duck）"],
+["all","发音","同形异音 or：通常读 /ɔː/（fork），在 w 之后读 /ɜː/（work, world）"],
+["all","发音","同形异音 ear：/ɪə/（dear, hear）与 /eə/（bear, pear, wear）"],
+["all","发音","同形异音 oo：短音 /ʊ/（look, book, foot）与长音 /uː/（cool, food, zoo）"],
+["all","发音","同形异音 th：清音 /θ/（three, thin）与浊音 /ð/（mother, this, they）"],
+["all","发音","同形异音 wh：多读 /w/（what, where, why）；后接 o 时读 /h/（who, whose）"],
+["all","发音","同形异音 ow：/əʊ/（snow, window）与 /aʊ/（cow, brown, flower）"],
+["all","发音","同形异音 a：闭音节读 /æ/（cat）；a-e 读 /eɪ/（cake）"],
+["all","发音","同形异音 i：闭音节读 /ɪ/（big, sit）；i-e 读 /aɪ/（kite, nice）"],
+["all","发音","同形异音 o：闭音节读 /ɒ/（not, dog）；o-e 读 /əʊ/（home, nose）"],
+["all","发音","同形异音 u：闭音节读 /ʌ/（cut, bus）；u-e 读 /uː/ 或 /juː/（cute, use）"],
+["all","词汇","数字与时间：基数词 1–10、11–15、整十数 20–50；奇数（odd）与偶数（even）；钟表整点与半点（o'clock, a.m./p.m.）"],
+["all","词汇","颜色与信号：基本颜色词汇；红灯停 Stop、绿灯行 Go、黄灯注意 Be careful"],
+["all","词汇","时间、天气与季节：Monday–Sunday；五种天气形容词（sunny, rainy, cloudy, windy, snowy）；四季穿搭（in spring wear a sweater, in summer wear shorts）"],
+["all","词汇","餐饮与餐具：蔬菜（tomatoes, carrots, potatoes, green beans）；餐具（chopsticks, bowl, spoon, knife, fork）"],
+["all","词汇","动物分类：宠物（cat, dog, rabbit, bird）；农场动物（cow, horse, sheep, pig, chicken）；野生动物（lion, tiger, panda, elephant, monkey）"],
+["all","礼仪规范","做客礼仪：进门前敲门（Knock! Knock!）、主动打招呼与道谢、学会分享（Care and share）、送礼用语（This is for you. - Thank you.）"],
+["all","礼仪规范","课堂与校园规范：发言前举手（Put up your hand to speak.）、放学关灯（Turn off the lights after school.）、保持教室整洁、不大声喧哗"],
+["all","礼仪规范","餐桌礼仪：餐前摆餐具（Set the table）、餐后收拾（Clear the table）、不浪费食物（Don't waste food.）、不拿餐具指人或玩耍"],
+["all","礼仪规范","户外安全守则：农场守则（友善对待动物、不踩踏植物）；徒步守则（不攀爬栏杆、禁止用火、不随意摘食树上果实）"],
+["all","文化与跨学科","食物来源：许多食物来自农场，牛奶、鸡蛋、蔬菜能提供身体所需能量（energy）"],
+["all","文化与跨学科","自然公园与气候安全：waterfall, river, forest, mountain；学会查看天气预报；大雾、暴雨、严寒条件下的户外安全常识"],
+["all","文化与跨学科","阅读逻辑：区分事实（Fact）与观点（Opinion）"],
+["all","文化与跨学科","节日文化：Christmas 相关概念，如 Father Christmas, Christmas tree, Christmas card, present"],
+["all","文化与跨学科","自我管理与劳逸结合：制定个人作息与周末计划（Weekend schedule），保持 Work-play balance"],
+["all","写作与项目","标点与规范手写：句首大写字母；句号、问号、感叹号的正确运用"],
+["all","写作与项目","项目实践：制作思维导图（Mind map）与家谱（Family tree）"],
+["all","写作与项目","项目实践：制作班级/家庭规则告示牌（Signs for rules）"],
+["all","写作与项目","项目实践：设计农场日广告（Family Farm Day ad）"],
+["all","写作与项目","项目实践：撰写自然公园欢迎信（Welcome letter for a nature park）"]
+];
+
+const EXPL={"k000":"【要点】be 动词包括 am、is、are，表示“是”，须与主语搭配。\n• I 用 am；he、she、it 及单数名词或人名用 is；you、we、they 及复数名词用 are。\n• 肯定句：I am a student. She is my sister. We are friends.\n• 否定句在 be 动词后加 not：He is not tall.（缩写 isn't）\n• 一般疑问句把 be 动词提到句首：Is she your mother? Yes, she is. / No, she isn't.\n【人称代词与物主代词】主格（I, you, he, she, it, we, they）作主语；物主代词（my, your, his, her, its, our, their）后接名词，如 his book（他的书）、her bag（她的包）。his 指男性所有，her 指女性所有。\n【易错点】人称代词与物主代词不能互换；主语是第三人称单数时用 is，不用 are。","k001":"【要点】There is / There are 表示“某处有某物”。\n• is 用于单数或不可数名词：There is a ruler on the desk.（桌上有一把尺子。）\n• are 用于复数名词：There are pencils in the schoolbag.（书包里有几支铅笔。）\n• 结构：There be + 名词 + 地点状语。be 动词由其后紧接的名词决定，而不是由 There 决定。\n• 否定句：There is not / There are not（缩写为 isn't / aren't）。\n【易错点】不要把 There is 与 It is 混用；表示“存在”用 There be，不用 have。","k002":"【要点】询问人物关系与姓名。\n• Who's she? 她是谁？ 回答：She's my mother. 她是我妈妈。\n• What's his name? 他叫什么名字？ 回答：His name is Tom. / He's Tom.\n• What's her name? 她叫什么名字？ 回答：Her name is Lily. / She's Lily.\n【要点】who 问人物身份，what 问名字。his 对应男性，her 对应女性。\n【易错点】What's 是 What is 的缩写；人名首字母要大写。","k003":"【要点】描述人物外貌用 What does he / she look like? 提问，回答用 He / She is + 形容词。\n• 常用形容词：tall（高）、short（矮）、thin（瘦）、big（胖、大）、pretty（漂亮）、handsome（英俊）。\n• 多个形容词可用 and 并列：She is tall and pretty.\n【注意】What does... look like? 问的是外形；What's ... like? 问的是性格或特点（五年级会学到）。\n【易错点】does 后的动词要用原形 look，不写成 looks。","k004":"【要点】询问去向与回答去向。\n• Where is Lily? 莉莉在哪里？ 回答：She is at the zoo.（在动物园。）\n• Where are you going? 你要去哪里？ 回答：I'm going to the park.（我要去公园。）\n• 常用地点：school 学校、park 公园、bookshop 书店、supermarket 超市、hospital 医院、zoo 动物园。\n【要点】at 表示“在某地”；go to 表示“去某地”。\n【易错点】go to school 中 school 前不加 the；go to the park 中 park 前要加 the。","k005":"【要点】用 There be 句型描述物品在某处存在，并用介词说明位置。\n• There is a ruler on the desk. 桌上有一把尺子。\n• There are pencils in the schoolbag. 书包里有铅笔。\n• 常用介词：on（在…上面）、in（在…里面）、under（在…下面）。\n【易错点】描述存在用 There be，不用 have；位置介词不要漏掉。","k006":"【要点】表示地点与去向的常用短语。\n• go to school 去学校；go to the park 去公园；go to the bookshop 去书店；go to the supermarket 去超市；go to the hospital 去医院。\n• 多数地点名词前要加 the 表示特指，如 the park、the hospital；school 等少数词前不加 the。\n【易错点】不要把 go to 与 go 直接搭配地点名词混用，如 go school 是错误的。","k007":"【要点】描述外貌的形容词与短语。\n• tall and pretty：又高又漂亮。\n• big and thin：身材一大一小的对比描述，big 指胖、体型大，thin 指瘦。\n• handsome：英俊的，常用于描述男性。\n• 形容词并列时用 and 连接，如 tall and strong（又高又壮）。\n【易错点】thin（瘦）不要和 thick（厚、粗）混淆。","k008":"【要点】圣诞节相关词汇与问候语。\n• Christmas tree 圣诞树；Father Christmas 圣诞老人；New Year card 新年贺卡；Merry Christmas 圣诞快乐。\n• Christmas 是节日名称，首字母要大写。\n【文化】圣诞节在每年12月25日，西方人通常会布置圣诞树、互赠礼物、寄送贺卡，并用 Merry Christmas 互相问候。"};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let db=null,sample=null,items=[],seeding=false;
+
+$("gs").innerHTML='<option value="">全部年级学期</option>'+GK.map(k=>`<option value="${k}">${GR[k]}</option>`).join("");
+$("ts").innerHTML='<option value="">全部知识点类型</option>'+TY.map(t=>`<option>${t}</option>`).join("");
+
+function render(){
+  const g=$("gs").value,t=$("ts").value,q=$("q").value.trim().toLowerCase();
+  const list=items.filter(d=>(!g||d.g===g)&&(!t||d.t===t)&&(!q||d.x.toLowerCase().includes(q)))
+    .sort((a,b)=>GK.indexOf(a.g)-GK.indexOf(b.g)||a.id.localeCompare(b.id));
+  $("cnt").textContent=`共 ${list.length} 条（总计 ${items.length} 条）`;
+  $("out").innerHTML=list.map(d=>`<div class="card" data-id="${esc(d.id)}"><span class="b g">${esc(GR[d.g]||d.g)}</span><span class="b t">${esc(d.t)}</span>${d.qs?'<span class="b ok">已生成10题</span>':""}<p>${esc(d.x)}</p></div>`).join("")||'<div class="empty">没有符合条件的知识点</div>';
+}
+
+function closeModal(){$("modal").classList.add("hidden");}
+function openModal(){$("modal").classList.remove("hidden");}
+
+function renderGen(d){
+  if(!d.ex&&!d.qs) return '<p class="muted">尚未生成。点击上方按钮，系统会针对该知识点补全讲解并生成10道练习题，生成后会保存，下次直接显示。</p>';
+  let h="";
+  if(d.ex) h+=`<h3>知识补全</h3><div class="ex">${esc(d.ex).replace(/\n/g,"<br>")}</div>`;
+  if(d.qs) h+=`<h3>练习题（10题）</h3>`+d.qs.map((q,i)=>`<div class="q"><b>${i+1}. [${esc(q.type)}]</b> ${esc(q.q)}${q.options?`<div class="opt">${q.options.map(esc).join("<br>")}</div>`:""}<details><summary>查看答案与解析</summary><div>答案：${esc(q.a)}</div><div class="muted">解析：${esc(q.analysis)}</div></details></div>`).join("");
+  return h;
+}
+
+function openDetail(id){
+  const d=items.find(i=>i.id===id); if(!d) return;
+  $("detail").innerHTML=`<h2>${esc(GR[d.g]||d.g)} · ${esc(d.t)}</h2><p class="kp">${esc(d.x)}</p>
+  <div class="row"><button data-act="edit" data-id="${esc(id)}" class="ghost">修改 / 删除</button></div>
+  <div id="gen">${EXPL[id]?`<div class="ex">${esc(EXPL[id]).replace(/\n/g,"<br>")}</div>`:'<p class="muted">内容待补充</p>'}</div>`;
+  openModal();
+}
+
+function openEdit(id){
+  const d=id?items.find(i=>i.id===id):{g:"2a",t:"语法",x:""};
+  if(!d) return;
+  $("detail").innerHTML=`<h2>${id?"修改知识点":"新增知识点"}</h2>
+  <label>年级学期<select id="eg">${GK.map(k=>`<option value="${k}" ${d.g===k?"selected":""}>${GR[k]}</option>`).join("")}</select></label>
+  <label>知识点类型<select id="et">${TY.map(t=>`<option ${d.t===t?"selected":""}>${t}</option>`).join("")}</select></label>
+  <label>知识点内容<textarea id="ex2" rows="5">${esc(d.x)}</textarea></label>
+  <div class="row"><button id="sv">保存</button>${id?'<button id="dl" class="danger">删除</button>':""}<button id="cancel" class="ghost">取消</button></div>`;
+  openModal();
+  $("sv").onclick=()=>saveItem(id);
+  $("cancel").onclick=()=>id?openDetail(id):closeModal();
+  if(id) $("dl").onclick=()=>removeItem(id);
+}
+
+async function saveItem(id){
+  const g=$("eg").value,t=$("et").value,x=$("ex2").value.trim();
+  if(!x){alert("知识点内容不能为空");return;}
+  if(!db){alert("数据存储不可用，无法保存");return;}
+  try{
+    if(id){
+      const d=items.find(i=>i.id===id);
+      const data={g,t,x};
+      if(d.x!==x){data.ex=null;data.qs=null;}
+      await db.collection("kp").doc(id).update(data);
+      Object.assign(d,data);
+      render(); openDetail(id);
+    }else{
+      const nid="n"+Date.now();
+      const data={g,t,x,ex:null,qs:null};
+      await db.collection("kp").doc(nid).set(data);
+      items.push({id:nid,...data});
+      render(); closeModal();
+    }
+  }catch(e){alert("保存失败："+(e.message||e.code||"未知错误"));}
+}
+
+async function removeItem(id){
+  if(!confirm("确定删除这条知识点吗？删除后不可恢复。")) return;
+  try{
+    await db.collection("kp").doc(id).delete();
+    items=items.filter(i=>i.id!==id);
+    render(); closeModal();
+  }catch(e){alert("删除失败："+(e.message||e.code||"未知错误"));}
+}
+
+async function genQs(id){
+  const d=items.find(i=>i.id===id); if(!d) return;
+  if(!sample){$("gen").innerHTML='<p class="muted">当前无法调用生成功能。</p>';return;}
+  $("gen").innerHTML='<p class="muted">正在生成，请稍候…</p>';
+  const prompt=`你是资深小学英语教研专家。请针对下面这条知识点完成两项任务，并且只输出一个合法的JSON对象，不要输出任何其他文字，也不要使用Markdown代码块。
+适用年级：${GR[d.g]||d.g}
+类别：${d.t}
+知识点：${d.x}
+JSON结构：
+{"explain":"知识补全：用中文完整讲解该知识点涉及的全部知识点（规则、用法、要点、易错点、相关词汇和句型），分条用换行符分隔，约200到400字",
+"questions":[ 10个对象，每个包含：
+ "type"：选择题、填空题、句型转换、连词成句、改错题、情景交际、判断发音、看图或情景选择、阅读理解、翻译题 之一,
+ "q"：题干（中文给出指令）,
+ "options"：选择题给出4个选项的字符串数组，其他题型为null,
+ "a"：标准答案,
+ "analysis"：中文解析 ]}
+要求：题型参考中国小学期末考试和小升初考试的常见题型，10题覆盖该知识点的不同考查角度，由易到难，答案必须准确无误。`;
+  try{
+    const r=await sample(prompt,{modelTier:"default"});
+    const j=JSON.parse(r.text.replace(/```json|```/g,"").trim());
+    const qs=(j.questions||[]).slice(0,10);
+    const upd={ex:j.explain,qs};
+    await db.collection("kp").doc(id).update(upd);
+    Object.assign(d,upd);
+    openDetail(id);
+  }catch(e){
+    $("gen").innerHTML='<p class="muted">生成失败，请稍后重试。</p>';
+  }
+}
+
+$("gs").onchange=$("ts").onchange=render;
+$("q").oninput=render;
+$("out").onclick=e=>{const c=e.target.closest(".card"); if(c) openDetail(c.dataset.id);};
+$("add").onclick=()=>openEdit(null);
+$("close").onclick=closeModal;
+$("modal").onclick=e=>{if(e.target.id==="modal")closeModal();};
+$("detail").onclick=e=>{
+  const b=e.target.closest("button[data-act]"); if(!b) return;
+  if(b.dataset.act==="edit") openEdit(b.dataset.id);
+  else genQs(b.dataset.id);
+};
+
+(async()=>{
+  try{
+    db=await claude.use("db");
+    sample=await claude.use("sample");
+  }catch(e){}
+  if(!db){$("status").textContent="数据存储不可用，当前为只读展示";}
+  if(!db){items=SEED.map((s,i)=>({id:"k"+String(i).padStart(3,"0"),g:s[0],t:s[1],x:s[2]}));render();return;}
+  db.collection("kp").onSnapshot(snap=>{
+    items=snap.docs.map(d=>({id:d.id,...d.data()}));
+    if(!items.length&&!seeding){
+      seeding=true;
+      $("status").textContent="首次使用，正在导入知识点…";
+      Promise.all(SEED.map((s,i)=>db.collection("kp").doc("k"+String(i).padStart(3,"0")).set({g:s[0],t:s[1],x:s[2],ex:null,qs:null})));
+    }
+    $("status").textContent=items.length?"已同步，可点击知识点查看补全内容与10道题":"首次使用，正在导入知识点…";
+    render();
+  },e=>{$("status").textContent="同步失败："+(e.message||e.code||"未知错误");});
+})();
+</script>
+</body>
+</html>

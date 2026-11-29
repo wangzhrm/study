@@ -45,7 +45,7 @@ details div{margin-top:4px;font-size:.9rem}
 .card-main{flex:1;min-width:0}
 .card-side{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .practice{padding:8px 16px}
-.b.q{border:1px solid var(--accent);color:var(--accent);background:transparent}
+.b.qcnt{border:1px solid var(--accent);color:var(--accent);background:transparent;font-size:.68rem;padding:2px 8px;line-height:1.3}
 .qcard{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0;background:var(--card)}
 .qhead{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .qtools{margin-left:auto;display:flex;gap:6px}
@@ -238,7 +238,7 @@ function render() {
   $("cnt").textContent = `共 ${list.length} 条（总计 ${items.length} 条）`;
   $("out").innerHTML = list.map(d => `<div class="card" data-id="${esc(d.id)}">
     <div class="card-main"><span class="b g">${esc(GR[d.g] || d.g)}</span><span class="b t">${esc(d.t)}</span>
-    ${qCounts[d.id] ? `<span class="b q">${qCounts[d.id]} 题</span>` : ""}
+    ${qCounts[d.id] ? `<span class="b qcnt">${qCounts[d.id]} 题</span>` : ""}
     <p>${esc(d.x)}</p></div>
     <div class="card-side"><button class="practice" data-act="practice" data-id="${esc(d.id)}">练习</button></div>
   </div>`).join("") || '<div class="empty">没有符合条件的知识点</div>';

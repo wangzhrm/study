@@ -40,6 +40,29 @@ textarea{resize:vertical}
 details summary{cursor:pointer;color:var(--accent);margin-top:4px}
 details div{margin-top:4px;font-size:.9rem}
 @media (min-width:600px){.bar{grid-template-columns:1fr 1fr 2fr auto}.bar input{grid-column:auto}}
+.hidden{display:none!important}
+.card{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.card-main{flex:1;min-width:0}
+.card-side{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.practice{padding:8px 16px}
+.b.q{background:var(--muted);color:var(--card)}
+.qcard{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0;background:var(--card)}
+.qhead{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.qtools{margin-left:auto;display:flex;gap:6px}
+button.mini{padding:4px 8px;font-size:.78rem;background:transparent;color:var(--accent);border:1px solid var(--line)}
+button.mini.danger{color:var(--danger);border-color:var(--danger)}
+.qtext{margin:10px 0 8px;font-weight:500}
+.optline{display:block;margin:5px 0 5px 8px;cursor:pointer}
+.answer-input{width:100%;margin:6px 0}
+.submitq{padding:6px 12px;font-size:.85rem}
+.qresult{font-size:.9rem;line-height:1.6}
+.ok-txt{color:#2e9d5b}.bad-txt{color:var(--danger)}
+.answrap{margin-top:8px;padding:10px;background:var(--bg);border-radius:8px;font-size:.9rem;line-height:1.7}
+#float{position:fixed;right:16px;bottom:16px;display:flex;gap:10px;z-index:30}
+#float button{box-shadow:0 2px 12px rgba(0,0,0,.22);padding:12px 20px;font-size:1rem}
+#btnAI{background:#2e9d5b}
+@media (max-width:600px){#float{right:10px;bottom:10px}#float button{padding:10px 14px;font-size:.9rem}}
+
 </style>
 </head>
 <body>
@@ -55,10 +78,14 @@ details div{margin-top:4px;font-size:.9rem}
 </div>
 <div class="count" id="cnt"></div>
 <main id="out"></main>
+<div id="float" class="hidden">
+<button id="btnAnswers">答案</button><button id="btnAI">AI出题</button>
+</div>
 <div id="modal" class="modal hidden">
 <div class="box"><button class="close" id="close" aria-label="关闭">✕</button><div id="detail"></div></div>
 </div>
 
+<script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 <script>
 const GR={"2a":"二年级上册","2b":"二年级下册","3a":"三年级上册","3b":"三年级下册","4a":"四年级上册","4b":"四年级下册","5a":"五年级上册","all":"综合（不分年级）"};
 const GK=Object.keys(GR);
@@ -179,147 +206,342 @@ const SEED=[
 ["all","写作与项目","项目实践：设计农场日广告（Family Farm Day ad）"],
 ["all","写作与项目","项目实践：撰写自然公园欢迎信（Welcome letter for a nature park）"]
 ];
-
 const EXPL={"k000":"【要点】be 动词包括 am、is、are，表示“是”，须与主语搭配。\n• I 用 am；he、she、it 及单数名词或人名用 is；you、we、they 及复数名词用 are。\n• 肯定句：I am a student. She is my sister. We are friends.\n• 否定句在 be 动词后加 not：He is not tall.（缩写 isn't）\n• 一般疑问句把 be 动词提到句首：Is she your mother? Yes, she is. / No, she isn't.\n【人称代词与物主代词】主格（I, you, he, she, it, we, they）作主语；物主代词（my, your, his, her, its, our, their）后接名词，如 his book（他的书）、her bag（她的包）。his 指男性所有，her 指女性所有。\n【易错点】人称代词与物主代词不能互换；主语是第三人称单数时用 is，不用 are。","k001":"【要点】There is / There are 表示“某处有某物”。\n• is 用于单数或不可数名词：There is a ruler on the desk.（桌上有一把尺子。）\n• are 用于复数名词：There are pencils in the schoolbag.（书包里有几支铅笔。）\n• 结构：There be + 名词 + 地点状语。be 动词由其后紧接的名词决定，而不是由 There 决定。\n• 否定句：There is not / There are not（缩写为 isn't / aren't）。\n【易错点】不要把 There is 与 It is 混用；表示“存在”用 There be，不用 have。","k002":"【要点】询问人物关系与姓名。\n• Who's she? 她是谁？ 回答：She's my mother. 她是我妈妈。\n• What's his name? 他叫什么名字？ 回答：His name is Tom. / He's Tom.\n• What's her name? 她叫什么名字？ 回答：Her name is Lily. / She's Lily.\n【要点】who 问人物身份，what 问名字。his 对应男性，her 对应女性。\n【易错点】What's 是 What is 的缩写；人名首字母要大写。","k003":"【要点】描述人物外貌用 What does he / she look like? 提问，回答用 He / She is + 形容词。\n• 常用形容词：tall（高）、short（矮）、thin（瘦）、big（胖、大）、pretty（漂亮）、handsome（英俊）。\n• 多个形容词可用 and 并列：She is tall and pretty.\n【注意】What does... look like? 问的是外形；What's ... like? 问的是性格或特点（五年级会学到）。\n【易错点】does 后的动词要用原形 look，不写成 looks。","k004":"【要点】询问去向与回答去向。\n• Where is Lily? 莉莉在哪里？ 回答：She is at the zoo.（在动物园。）\n• Where are you going? 你要去哪里？ 回答：I'm going to the park.（我要去公园。）\n• 常用地点：school 学校、park 公园、bookshop 书店、supermarket 超市、hospital 医院、zoo 动物园。\n【要点】at 表示“在某地”；go to 表示“去某地”。\n【易错点】go to school 中 school 前不加 the；go to the park 中 park 前要加 the。","k005":"【要点】用 There be 句型描述物品在某处存在，并用介词说明位置。\n• There is a ruler on the desk. 桌上有一把尺子。\n• There are pencils in the schoolbag. 书包里有铅笔。\n• 常用介词：on（在…上面）、in（在…里面）、under（在…下面）。\n【易错点】描述存在用 There be，不用 have；位置介词不要漏掉。","k006":"【要点】表示地点与去向的常用短语。\n• go to school 去学校；go to the park 去公园；go to the bookshop 去书店；go to the supermarket 去超市；go to the hospital 去医院。\n• 多数地点名词前要加 the 表示特指，如 the park、the hospital；school 等少数词前不加 the。\n【易错点】不要把 go to 与 go 直接搭配地点名词混用，如 go school 是错误的。","k007":"【要点】描述外貌的形容词与短语。\n• tall and pretty：又高又漂亮。\n• big and thin：身材一大一小的对比描述，big 指胖、体型大，thin 指瘦。\n• handsome：英俊的，常用于描述男性。\n• 形容词并列时用 and 连接，如 tall and strong（又高又壮）。\n【易错点】thin（瘦）不要和 thick（厚、粗）混淆。","k008":"【要点】圣诞节相关词汇与问候语。\n• Christmas tree 圣诞树；Father Christmas 圣诞老人；New Year card 新年贺卡；Merry Christmas 圣诞快乐。\n• Christmas 是节日名称，首字母要大写。\n【文化】圣诞节在每年12月25日，西方人通常会布置圣诞树、互赠礼物、寄送贺卡，并用 Merry Christmas 互相问候。"};
-const $=id=>document.getElementById(id);
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let db=null,sample=null,items=[],seeding=false;
+const ENV = "civil-prawn-d0gflguvzee35fad8";
+const KEY = "eyJhbGciOiJSUzI1NiIsImtpZCI6IjZkN2IyMmIyLWI4NjktNDNjNy04NGY0LWY0NTE2MDgxNDRhNSJ9.eyJpc3MiOiJodHRwczovL2NpdmlsLXByYXduLWQwZ2ZsZ3V2emVlMzVmYWQ4LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJjaXZpbC1wcmF3bi1kMGdmbGd1dnplZTM1ZmFkOCIsImV4cCI6NDA5ODg1NDQzMywiaWF0IjoxNzk1MTcxMjMzLCJub25jZSI6IlpOYXlDMXJ5VERxTmg1UFpFM0pxN3ciLCJhdF9oYXNoIjoiWk5heUMxcnlURHFOaDVQWkUzSnE3dyIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJjaXZpbC1wcmF3bi1kMGdmbGd1dnplZTM1ZmFkOCIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.udoyytgC9Z6QZjHnz7-v9rtM7K2C6PVYhVX9KgOrx76Q_j4phvYpItbrMc8eAfRiewAzXvyW2heL2U3mTofad8-q10i5R8TyJ6ZsR80qzsTs6CcAk699o3uAhB0E5QTa7GqEDrhlnVtu9Bi9-DroWgMMgV6CXgLCz-d0h1YQq1AReBNe1JNJv7MYMQG08YGmUEqgfgGlKwB-G7YJ5Ya6b3WLEVNLRBAPHOCMa8ExCiy9fAK1oDRyBlLq4ieH7pOaMriPYm7Y7C0XyemeLQ_0E5PDRPg9QNTCenwDG3usKCKV9hZGeiVmTKZHPYFBMgwM-iBlOslXPAjDW3Au8u85Jw";
+const QWEN_KEY = "sk-7c05d9f825484840b0bfc008176a89d5";
 
-$("gs").innerHTML='<option value="">全部年级学期</option>'+GK.map(k=>`<option value="${k}">${GR[k]}</option>`).join("");
-$("ts").innerHTML='<option value="">全部知识点类型</option>'+TY.map(t=>`<option>${t}</option>`).join("");
+const QTYPE = ["单项选择","用所给词的适当形式填空","选词填空","根据首字母填空","句型转换","连词成句","改错","情景交际补全对话","判断发音","阅读理解","翻译题","仿写句子"];
+const SRC = {base:"基础题",ai:"AI出题",wrong:"错题",manual:"自建题"};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const nl2br = s => esc(s).replace(/\n/g, "<br>");
 
-function render(){
-  const g=$("gs").value,t=$("ts").value,q=$("q").value.trim().toLowerCase();
-  const list=items.filter(d=>(!g||d.g===g)&&(!t||d.t===t)&&(!q||d.x.toLowerCase().includes(q)))
-    .sort((a,b)=>GK.indexOf(a.g)-GK.indexOf(b.g)||a.id.localeCompare(b.id));
-  $("cnt").textContent=`共 ${list.length} 条（总计 ${items.length} 条）`;
-  $("out").innerHTML=list.map(d=>`<div class="card" data-id="${esc(d.id)}"><span class="b g">${esc(GR[d.g]||d.g)}</span><span class="b t">${esc(d.t)}</span>${d.qs?'<span class="b ok">已生成10题</span>':""}<p>${esc(d.x)}</p></div>`).join("")||'<div class="empty">没有符合条件的知识点</div>';
+let app = null, db = null, items = [], qCounts = {}, currentKp = null, currentQs = [], answersOn = false, wrongAdded = new Set(), editingQid = null;
+
+$("gs").innerHTML = '<option value="">全部年级学期</option>' + GK.map(k => `<option value="${k}">${GR[k]}</option>`).join("");
+$("ts").innerHTML = '<option value="">全部知识点类型</option>' + TY.map(t => `<option>${t}</option>`).join("");
+
+function setStatus(t) { $("status").textContent = t; }
+
+function render() {
+  const g = $("gs").value, t = $("ts").value, q = $("q").value.trim().toLowerCase();
+  const list = items.filter(d => (!g || d.g === g) && (!t || d.t === t) && (!q || (d.x + " " + (d.ex || "")).toLowerCase().includes(q)))
+    .sort((a, b) => GK.indexOf(a.g) - GK.indexOf(b.g) || a.id.localeCompare(b.id));
+  $("cnt").textContent = `共 ${list.length} 条（总计 ${items.length} 条）`;
+  $("out").innerHTML = list.map(d => `<div class="card" data-id="${esc(d.id)}">
+    <div class="card-main"><span class="b g">${esc(GR[d.g] || d.g)}</span><span class="b t">${esc(d.t)}</span>
+    ${qCounts[d.id] ? `<span class="b q">${qCounts[d.id]} 题</span>` : ""}
+    <p>${esc(d.x)}</p></div>
+    <div class="card-side"><button class="practice" data-act="practice" data-id="${esc(d.id)}">练习</button></div>
+  </div>`).join("") || '<div class="empty">没有符合条件的知识点</div>';
 }
 
-function closeModal(){$("modal").classList.add("hidden");}
-function openModal(){$("modal").classList.remove("hidden");}
+function openModal() { $("modal").classList.remove("hidden"); }
+function closeModal() { $("modal").classList.add("hidden"); $("float").classList.add("hidden"); answersOn = false; }
+function showFloat(show) { $("float").classList.toggle("hidden", !show); }
 
-function renderGen(d){
-  if(!d.ex&&!d.qs) return '<p class="muted">尚未生成。点击上方按钮，系统会针对该知识点补全讲解并生成10道练习题，生成后会保存，下次直接显示。</p>';
-  let h="";
-  if(d.ex) h+=`<h3>知识补全</h3><div class="ex">${esc(d.ex).replace(/\n/g,"<br>")}</div>`;
-  if(d.qs) h+=`<h3>练习题（10题）</h3>`+d.qs.map((q,i)=>`<div class="q"><b>${i+1}. [${esc(q.type)}]</b> ${esc(q.q)}${q.options?`<div class="opt">${q.options.map(esc).join("<br>")}</div>`:""}<details><summary>查看答案与解析</summary><div>答案：${esc(q.a)}</div><div class="muted">解析：${esc(q.analysis)}</div></details></div>`).join("");
-  return h;
-}
-
-function openDetail(id){
-  const d=items.find(i=>i.id===id); if(!d) return;
-  $("detail").innerHTML=`<h2>${esc(GR[d.g]||d.g)} · ${esc(d.t)}</h2><p class="kp">${esc(d.x)}</p>
-  <div class="row"><button data-act="edit" data-id="${esc(id)}" class="ghost">修改 / 删除</button></div>
-  <div id="gen">${EXPL[id]?`<div class="ex">${esc(EXPL[id]).replace(/\n/g,"<br>")}</div>`:'<p class="muted">内容待补充</p>'}</div>`;
+function openDetail(id) {
+  const d = items.find(i => i.id === id); if (!d) return;
+  showFloat(false);
+  $("detail").innerHTML = `<h2>${esc(GR[d.g] || d.g)} · ${esc(d.t)}</h2>
+    <h3>知识点大意</h3><p class="kp">${esc(d.x)}</p>
+    <h3>具体内容</h3><div class="ex">${d.ex ? nl2br(d.ex) : '<span class="muted">暂无具体内容，点击“修改知识点”补充。</span>'}</div>
+    <div class="row"><button data-act="editkp" data-id="${esc(id)}" class="ghost">修改知识点</button>
+    <button data-act="practice" data-id="${esc(id)}">练习（${qCounts[id] || 0} 题）</button>
+    <button data-act="delkp" data-id="${esc(id)}" class="danger">删除知识点</button></div>`;
   openModal();
 }
 
-function openEdit(id){
-  const d=id?items.find(i=>i.id===id):{g:"2a",t:"语法",x:""};
-  if(!d) return;
-  $("detail").innerHTML=`<h2>${id?"修改知识点":"新增知识点"}</h2>
-  <label>年级学期<select id="eg">${GK.map(k=>`<option value="${k}" ${d.g===k?"selected":""}>${GR[k]}</option>`).join("")}</select></label>
-  <label>知识点类型<select id="et">${TY.map(t=>`<option ${d.t===t?"selected":""}>${t}</option>`).join("")}</select></label>
-  <label>知识点内容<textarea id="ex2" rows="5">${esc(d.x)}</textarea></label>
-  <div class="row"><button id="sv">保存</button>${id?'<button id="dl" class="danger">删除</button>':""}<button id="cancel" class="ghost">取消</button></div>`;
+function openEditKp(id) {
+  const d = id ? items.find(i => i.id === id) : { g: "2a", t: "语法", x: "", ex: "" };
+  if (!d) return;
+  showFloat(false);
+  $("detail").innerHTML = `<h2>${id ? "修改知识点" : "新增知识点"}</h2>
+    <label>年级学期<select id="eg">${GK.map(k => `<option value="${k}" ${d.g === k ? "selected" : ""}>${GR[k]}</option>`).join("")}</select></label>
+    <label>知识点类型<select id="et">${TY.map(t => `<option ${d.t === t ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <label>知识点大意<textarea id="ex2" rows="3">${esc(d.x)}</textarea></label>
+    <label>具体内容（可编辑）<textarea id="exd" rows="10" placeholder="规则、用法、要点、易错点、相关词汇句型…">${esc(d.ex || "")}</textarea></label>
+    <div class="row"><button id="svkp">保存</button><button id="cancelkp" class="ghost">取消</button></div>`;
   openModal();
-  $("sv").onclick=()=>saveItem(id);
-  $("cancel").onclick=()=>id?openDetail(id):closeModal();
-  if(id) $("dl").onclick=()=>removeItem(id);
+  $("svkp").onclick = () => saveKp(id);
+  $("cancelkp").onclick = () => id ? openDetail(id) : closeModal();
 }
 
-async function saveItem(id){
-  const g=$("eg").value,t=$("et").value,x=$("ex2").value.trim();
-  if(!x){alert("知识点内容不能为空");return;}
-  if(!db){alert("数据存储不可用，无法保存");return;}
-  try{
-    if(id){
-      const d=items.find(i=>i.id===id);
-      const data={g,t,x};
-      if(d.x!==x){data.ex=null;data.qs=null;}
-      await db.collection("kp").doc(id).update(data);
-      Object.assign(d,data);
+async function saveKp(id) {
+  const g = $("eg").value, t = $("et").value, x = $("ex2").value.trim(), ex = $("exd").value.trim();
+  if (!x) { alert("知识点大意不能为空"); return; }
+  try {
+    const data = { g, t, x, ex: ex || null, updated_at: new Date().toISOString() };
+    if (id) {
+      const { error } = await db.from("eng_kp").update(data).eq("id", id);
+      if (error) throw error;
+      Object.assign(items.find(i => i.id === id), data);
       render(); openDetail(id);
-    }else{
-      const nid="n"+Date.now();
-      const data={g,t,x,ex:null,qs:null};
-      await db.collection("kp").doc(nid).set(data);
-      items.push({id:nid,...data});
-      render(); closeModal();
+    } else {
+      const nid = "n" + Date.now();
+      const { error } = await db.from("eng_kp").insert({ id: nid, ...data });
+      if (error) throw error;
+      items.push({ id: nid, ...data }); qCounts[nid] = 0;
+      render(); openDetail(nid);
     }
-  }catch(e){alert("保存失败："+(e.message||e.code||"未知错误"));}
+  } catch (e) { alert("保存失败：" + (e.message || JSON.stringify(e))); }
 }
 
-async function removeItem(id){
-  if(!confirm("确定删除这条知识点吗？删除后不可恢复。")) return;
-  try{
-    await db.collection("kp").doc(id).delete();
-    items=items.filter(i=>i.id!==id);
+async function delKp(id) {
+  if (!confirm("确定删除这条知识点及其全部题目吗？删除后不可恢复。")) return;
+  try {
+    let { error } = await db.from("eng_kp_questions").delete().eq("kp_id", id);
+    if (error) throw error;
+    ({ error } = await db.from("eng_kp").delete().eq("id", id));
+    if (error) throw error;
+    items = items.filter(i => i.id !== id); delete qCounts[id];
     render(); closeModal();
-  }catch(e){alert("删除失败："+(e.message||e.code||"未知错误"));}
+  } catch (e) { alert("删除失败：" + (e.message || JSON.stringify(e))); }
 }
 
-async function genQs(id){
-  const d=items.find(i=>i.id===id); if(!d) return;
-  if(!sample){$("gen").innerHTML='<p class="muted">当前无法调用生成功能。</p>';return;}
-  $("gen").innerHTML='<p class="muted">正在生成，请稍候…</p>';
-  const prompt=`你是资深小学英语教研专家。请针对下面这条知识点完成两项任务，并且只输出一个合法的JSON对象，不要输出任何其他文字，也不要使用Markdown代码块。
-适用年级：${GR[d.g]||d.g}
-类别：${d.t}
-知识点：${d.x}
-JSON结构：
-{"explain":"知识补全：用中文完整讲解该知识点涉及的全部知识点（规则、用法、要点、易错点、相关词汇和句型），分条用换行符分隔，约200到400字",
-"questions":[ 10个对象，每个包含：
- "type"：选择题、填空题、句型转换、连词成句、改错题、情景交际、判断发音、看图或情景选择、阅读理解、翻译题 之一,
- "q"：题干（中文给出指令）,
- "options"：选择题给出4个选项的字符串数组，其他题型为null,
- "a"：标准答案,
- "analysis"：中文解析 ]}
-要求：题型参考中国小学期末考试和小升初考试的常见题型，10题覆盖该知识点的不同考查角度，由易到难，答案必须准确无误。`;
-  try{
-    const r=await sample(prompt,{modelTier:"default"});
-    const j=JSON.parse(r.text.replace(/```json|```/g,"").trim());
-    const qs=(j.questions||[]).slice(0,10);
-    const upd={ex:j.explain,qs};
-    await db.collection("kp").doc(id).update(upd);
-    Object.assign(d,upd);
-    openDetail(id);
-  }catch(e){
-    $("gen").innerHTML='<p class="muted">生成失败，请稍后重试。</p>';
+async function loadQuestions(id) {
+  const { data, error } = await db.from("eng_kp_questions").select("*").eq("kp_id", id).order("sort_order", { ascending: true }).order("id", { ascending: true });
+  if (error) throw error;
+  currentQs = data || [];
+  qCounts[id] = currentQs.length;
+  return currentQs;
+}
+
+function questionHtml(q, i) {
+  const opts = Array.isArray(q.options) ? q.options : null;
+  const ansHidden = answersOn ? "" : " hidden";
+  return `<div class="qcard" data-qid="${q.id}">
+    <div class="qhead"><span class="b g">${i + 1}. ${esc(q.qtype)}</span><span class="b t">${esc(SRC[q.source] || q.source || "题目")}</span>
+      <span class="qtools"><button class="mini" data-act="qedit" data-id="${q.id}">编辑</button><button class="mini danger" data-act="qdel" data-id="${q.id}">删除</button></span></div>
+    <div class="qtext">${nl2br(q.q)}</div>
+    ${opts ? `<div class="opt">${opts.map((o, j) => `<label class="optline"><input type="radio" name="q_${q.id}" value="${esc(String.fromCharCode(65 + j))}"> ${esc(o)}</label>`).join("")}</div>`
+      : `<textarea class="answer-input" rows="2" placeholder="在此作答">${esc(window.__draft?.[q.id] || "")}</textarea>`}
+    <div class="row"><button class="submitq" data-act="qsubmit" data-id="${q.id}">提交本题</button><span class="qresult"></span></div>
+    <div class="answrap"${ansHidden}><div>答案：${esc(q.answer)}</div><div class="muted">解析：${esc(q.analysis || "—")}</div></div>
+  </div>`;
+}
+
+function renderPractice(id) {
+  const d = items.find(i => i.id === id); if (!d) return;
+  $("detail").innerHTML = `<h2>${esc(GR[d.g] || d.g)} · ${esc(d.t)} · 练习</h2>
+    <p class="kp">${esc(d.x)}</p>
+    <div class="row"><button data-act="detail" data-id="${esc(id)}" class="ghost">返回详情</button>
+      <button data-act="editkp" data-id="${esc(id)}" class="ghost">修改知识点</button>
+      <button data-act="qnew" data-id="${esc(id)}">＋ 新增题目</button>
+      <button data-act="refresh" data-id="${esc(id)}" class="ghost">刷新题目</button></div>
+    <div id="qlist">${currentQs.length ? currentQs.map(questionHtml).join("") : '<p class="muted">该知识点暂无题目，可点击“＋ 新增题目”或“AI出题”。</p>'}</div>`;
+  showFloat(true);
+  $("btnAnswers").textContent = answersOn ? "隐藏答案" : "答案";
+}
+
+async function openPractice(id) {
+  currentKp = id; wrongAdded = new Set(); answersOn = false;
+  showFloat(false);
+  $("detail").innerHTML = '<p class="muted">正在加载题目…</p>'; openModal();
+  try { await loadQuestions(id); renderPractice(id); render(); }
+  catch (e) { $("detail").innerHTML = '<p class="muted">题目加载失败：' + esc(e.message || JSON.stringify(e)) + "</p>"; }
+}
+
+function norm(s) { return String(s || "").toLowerCase().replace(/[\s，。、,.\-—:'"“”‘’()（）?？!！;；]/g, ""); }
+function isCorrect(q, picked) {
+  const a = String(q.answer || "").trim();
+  if (Array.isArray(q.options) && q.options.length) {
+    const m = a.match(/^([A-Da-d])[\.、:：]?/);
+    if (m) return String(picked || "").toUpperCase() === m[1].toUpperCase();
+    const idx = q.options.findIndex(o => norm(o) === norm(a));
+    return idx >= 0 && String(picked || "").toUpperCase() === String.fromCharCode(65 + idx);
   }
+  const u = norm(picked), aa = norm(a);
+  return !!u && (u === aa || (u.length >= 2 && aa.includes(u)) || (aa.length >= 2 && u.includes(aa)));
 }
 
-$("gs").onchange=$("ts").onchange=render;
-$("q").oninput=render;
-$("out").onclick=e=>{const c=e.target.closest(".card"); if(c) openDetail(c.dataset.id);};
-$("add").onclick=()=>openEdit(null);
-$("close").onclick=closeModal;
-$("modal").onclick=e=>{if(e.target.id==="modal")closeModal();};
-$("detail").onclick=e=>{
-  const b=e.target.closest("button[data-act]"); if(!b) return;
-  if(b.dataset.act==="edit") openEdit(b.dataset.id);
-  else genQs(b.dataset.id);
+async function submitQuestion(id) {
+  const q = currentQs.find(x => String(x.id) === String(id)); if (!q) return;
+  const card = document.querySelector(`.qcard[data-qid="${id}"]`); if (!card) return;
+  const picked = Array.isArray(q.options) && q.options.length
+    ? (card.querySelector('input[type="radio"]:checked') || {}).value
+    : (card.querySelector(".answer-input") || {}).value;
+  const ok = isCorrect(q, picked);
+  const res = card.querySelector(".qresult");
+  if (ok) {
+    res.innerHTML = '<span class="ok-txt">✔ 正确</span>';
+  } else {
+    let extra = "";
+    if (!wrongAdded.has(q.id)) {
+      try {
+        const { error } = await db.from("eng_kp_questions").insert({
+          kp_id: currentKp, qtype: q.qtype, q: q.q, options: q.options, answer: q.answer,
+          analysis: q.analysis, source: "wrong", sort_order: 9000 + wrongAdded.size
+        });
+        if (error) throw error;
+        wrongAdded.add(q.id); extra = "（已自动加入错题本）";
+      } catch (e) { extra = "（错题入库失败：" + esc(e.message || "未知错误") + "）"; }
+    }
+    res.innerHTML = `<span class="bad-txt">✘ 错误，正确答案：${esc(q.answer)}</span>${extra}`;
+  }
+  const wrap = card.querySelector(".answrap");
+  if (wrap) wrap.classList.remove("hidden");
+}
+
+function qEditor(q) {
+  showFloat(false);
+  const opts = Array.isArray(q?.options) ? q.options.join("\n") : "";
+  const types = Array.from(new Set([...QTYPE, q?.qtype].filter(Boolean)));
+  $("detail").innerHTML = `<h2>${q ? "编辑题目" : "新增题目"}</h2>
+    <label>题型<select id="fqtype">${types.map(t => `<option ${q?.qtype === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+    <label>题干<textarea id="fqq" rows="3">${esc(q?.q || "")}</textarea></label>
+    <label>选项（每行一个，如 A. xxx；非选择题留空）<textarea id="fqo" rows="4">${esc(opts)}</textarea></label>
+    <label>答案<textarea id="fqa" rows="2">${esc(q?.answer || "")}</textarea></label>
+    <label>解析<textarea id="fqan" rows="3">${esc(q?.analysis || "")}</textarea></label>
+    <div class="row"><button id="qsv">保存题目</button><button id="qcancel" class="ghost">取消</button></div>`;
+  openModal();
+  $("qsv").onclick = () => saveQuestion(q);
+  $("qcancel").onclick = () => renderPractice(currentKp);
+}
+
+async function saveQuestion(q) {
+  const payload = {
+    qtype: $("fqtype").value.trim() || "单项选择", q: $("fqq").value.trim(),
+    options: $("fqo").value.split("\n").map(s => s.trim()).filter(Boolean),
+    answer: $("fqa").value.trim(), analysis: $("fqan").value.trim()
+  };
+  if (!payload.q || !payload.answer) { alert("题干和答案不能为空"); return; }
+  if (!payload.options.length) payload.options = null;
+  try {
+    if (q) {
+      const { error } = await db.from("eng_kp_questions").update(payload).eq("id", q.id);
+      if (error) throw error;
+    } else {
+      const max = currentQs.reduce((m, x) => Math.max(m, Number(x.sort_order) || 0), 0);
+      const { error } = await db.from("eng_kp_questions").insert({ kp_id: currentKp, ...payload, source: "manual", sort_order: max + 1 });
+      if (error) throw error;
+    }
+    await loadQuestions(currentKp); renderPractice(currentKp); render();
+  } catch (e) { alert("保存题目失败：" + (e.message || JSON.stringify(e))); }
+}
+
+async function delQuestion(id) {
+  if (!confirm("确定删除这道题吗？对应的答案也会一并删除。")) return;
+  try {
+    const { error } = await db.from("eng_kp_questions").delete().eq("id", id);
+    if (error) throw error;
+    await loadQuestions(currentKp); renderPractice(currentKp); render();
+  } catch (e) { alert("删除失败：" + (e.message || JSON.stringify(e))); }
+}
+
+async function callQwen(prompt) {
+  const r = await fetch("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + QWEN_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "qwen-plus", messages: [{ role: "user", content: prompt }], temperature: 0.5, max_tokens: 4000, response_format: { type: "json_object" } })
+  });
+  if (!r.ok) throw new Error("AI 服务返回 " + r.status);
+  const j = await r.json();
+  let text = (j.choices?.[0]?.message?.content || "").replace(/^```json\s*/i, "").replace(/```\s*$/, "").trim();
+  return JSON.parse(text);
+}
+
+async function aiGenerate() {
+  if (!currentKp) return;
+  const d = items.find(i => i.id === currentKp);
+  const btn = $("btnAI"); const old = btn.textContent; btn.textContent = "生成中…"; btn.disabled = true;
+  try {
+    const ref = currentQs.slice(0, 10).map(q => `- [${q.qtype}] ${q.q}`).join("\n");
+    const prompt = `你是资深小学英语教研专家，熟悉中国小学期末考试和小升初命题。请针对下面的知识点，参考已有题目的风格和常考题型，另外出 10 道不重复的新题。
+适用年级：${GR[d.g] || d.g}；类别：${d.t}
+知识点：${d.x}
+已有题目（仅作参考，不要重复）：
+${ref || "（暂无）"}
+只输出合法 JSON：{"questions":[{"type":"题型","q":"题干","options":["A. ...","B. ...","C. ...","D. ..."]或null,"answer":"标准答案","analysis":"中文解析"}, ...共10个]}
+要求：题型参考单项选择、适当形式填空、句型转换、连词成句、改错、情景交际、判断发音、阅读理解、翻译等；答案准确，英文拼写大小写正确。`;
+    const j = await callQwen(prompt);
+    const qs = (j.questions || []).slice(0, 10).map(q => ({
+      qtype: String(q.type || "单项选择"), q: String(q.q || "").trim(),
+      options: Array.isArray(q.options) && q.options.length ? q.options.map(String) : null,
+      answer: String(q.answer ?? "").trim(), analysis: String(q.analysis || "").trim()
+    })).filter(q => q.q && q.answer);
+    if (!qs.length) throw new Error("AI 未返回有效题目");
+    const max = currentQs.reduce((m, x) => Math.max(m, Number(x.sort_order) || 0), 0);
+    const rows = qs.map((q, i) => ({ kp_id: currentKp, ...q, source: "ai", sort_order: max + 1 + i }));
+    const { error } = await db.from("eng_kp_questions").insert(rows);
+    if (error) throw error;
+    await loadQuestions(currentKp); renderPractice(currentKp); render();
+    alert("已新增 10 道 AI 题目（原有题目未被覆盖）。点击查看“答案”可查看答案。");
+  } catch (e) { alert("AI 出题失败：" + (e.message || JSON.stringify(e))); }
+  finally { btn.textContent = old; btn.disabled = false; }
+}
+
+$("gs").onchange = $("ts").onchange = render;
+$("q").oninput = render;
+$("add").onclick = () => openEditKp(null);
+$("close").onclick = closeModal;
+$("modal").onclick = e => { if (e.target.id === "modal") closeModal(); };
+$("btnAnswers").onclick = () => {
+  answersOn = !answersOn;
+  $("btnAnswers").textContent = answersOn ? "隐藏答案" : "答案";
+  document.querySelectorAll(".answrap").forEach(el => el.classList.toggle("hidden", !answersOn));
+};
+$("btnAI").onclick = aiGenerate;
+
+$("out").onclick = e => {
+  const c = e.target.closest(".card"); if (!c) return;
+  const b = e.target.closest("button[data-act]");
+  if (b) openPractice(c.dataset.id); else openDetail(c.dataset.id);
 };
 
-(async()=>{
-  try{
-    db=await claude.use("db");
-    sample=await claude.use("sample");
-  }catch(e){}
-  if(!db){$("status").textContent="数据存储不可用，当前为只读展示";}
-  if(!db){items=SEED.map((s,i)=>({id:"k"+String(i).padStart(3,"0"),g:s[0],t:s[1],x:s[2]}));render();return;}
-  db.collection("kp").onSnapshot(snap=>{
-    items=snap.docs.map(d=>({id:d.id,...d.data()}));
-    if(!items.length&&!seeding){
-      seeding=true;
-      $("status").textContent="首次使用，正在导入知识点…";
-      Promise.all(SEED.map((s,i)=>db.collection("kp").doc("k"+String(i).padStart(3,"0")).set({g:s[0],t:s[1],x:s[2],ex:null,qs:null})));
+$("detail").onclick = e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const id = b.dataset.id;
+  switch (b.dataset.act) {
+    case "practice": openPractice(id); break;
+    case "detail": openDetail(id); break;
+    case "editkp": openEditKp(id); break;
+    case "delkp": delKp(id); break;
+    case "refresh": openPractice(id); break;
+    case "qnew": qEditor(null); break;
+    case "qedit": qEditor(currentQs.find(x => String(x.id) === String(id))); break;
+    case "qdel": delQuestion(id); break;
+    case "qsubmit": submitQuestion(id); break;
+  }
+};
+
+async function seedIfEmpty() {
+  const { data, error } = await db.from("eng_kp").select("id").limit(1);
+  if (error) throw error;
+  if (data && data.length) return;
+  setStatus("首次使用，正在导入知识点…");
+  const rows = SEED.map((s, i) => ({ id: "k" + String(i).padStart(3, "0"), g: s[0], t: s[1], x: s[2], ex: EXPL["k" + String(i).padStart(3, "0")] || null }));
+  const { error: ie } = await db.from("eng_kp").insert(rows);
+  if (ie) throw ie;
+}
+
+(async () => {
+  if (typeof cloudbase === "undefined") { setStatus("数据库脚本加载失败，请刷新重试"); return; }
+  try {
+    app = cloudbase.init({ env: ENV, accessKey: KEY, region: "ap-shanghai", timeout: 30000 });
+    db = app.rdb();
+    await seedIfEmpty();
+    const { data, error } = await db.from("eng_kp").select("*");
+    if (error) throw error;
+    items = data || [];
+    let qd = [], from = 0;
+    while (true) {
+      const { data: batch, error: qe } = await db.from("eng_kp_questions").select("kp_id").range(from, from + 999);
+      if (qe) throw qe;
+      qd = qd.concat(batch || []);
+      if ((batch || []).length < 1000) break;
+      from += 1000;
     }
-    $("status").textContent=items.length?"已同步，可点击知识点查看补全内容与10道题":"首次使用，正在导入知识点…";
+    qCounts = {};
+    qd.forEach(x => { qCounts[x.kp_id] = (qCounts[x.kp_id] || 0) + 1; });
+    setStatus(`已连接数据库 · ${items.length} 个知识点 · ${qd.length} 道题目`);
     render();
-  },e=>{$("status").textContent="同步失败："+(e.message||e.code||"未知错误");});
+  } catch (e) {
+    setStatus("数据库连接失败：" + (e.message || JSON.stringify(e)));
+  }
 })();
+
 </script>
 </body>
 </html>

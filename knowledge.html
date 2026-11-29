@@ -45,7 +45,7 @@ details div{margin-top:4px;font-size:.9rem}
 .card-main{flex:1;min-width:0}
 .card-side{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .practice{padding:8px 16px}
-.b.q{background:var(--muted);color:var(--card)}
+.b.q{border:1px solid var(--accent);color:var(--accent);background:transparent}
 .qcard{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:12px 0;background:var(--card)}
 .qhead{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .qtools{margin-left:auto;display:flex;gap:6px}
@@ -61,7 +61,13 @@ button.mini.danger{color:var(--danger);border-color:var(--danger)}
 #float{position:fixed;right:16px;bottom:16px;display:flex;gap:10px;z-index:30}
 #float button{box-shadow:0 2px 12px rgba(0,0,0,.22);padding:12px 20px;font-size:1rem}
 #btnAI{background:#2e9d5b}
-@media (max-width:600px){#float{right:10px;bottom:10px}#float button{padding:10px 14px;font-size:.9rem}}
+/* 练习模式：全屏锁定，只能通过顶部中央关闭按钮确认退出 */
+body.practice-open{overflow:hidden}
+.modal.practice-mode{padding:0;overflow:hidden;background:var(--bg)}
+.modal.practice-mode .box{max-width:none;width:100%;height:100%;border-radius:0;padding:56px 16px 96px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#practiceClose{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:40;padding:6px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.42);color:#fff;font-size:.85rem;box-shadow:0 2px 10px rgba(0,0,0,.25);backdrop-filter:blur(4px)}
+#practiceClose:hover{background:rgba(0,0,0,.62)}
+@media (max-width:600px){#float{right:10px;bottom:10px}#float button{padding:10px 14px;font-size:.9rem}.modal.practice-mode .box{padding:52px 12px 92px}}
 
 </style>
 </head>
@@ -78,6 +84,7 @@ button.mini.danger{color:var(--danger);border-color:var(--danger)}
 </div>
 <div class="count" id="cnt"></div>
 <main id="out"></main>
+<button id="practiceClose" class="hidden" aria-label="退出练习">✕ 退出练习</button>
 <div id="float" class="hidden">
 <button id="btnAnswers">答案</button><button id="btnAI">AI出题</button>
 </div>
@@ -217,7 +224,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const nl2br = s => esc(s).replace(/\n/g, "<br>");
 
-let app = null, db = null, items = [], qCounts = {}, currentKp = null, currentQs = [], answersOn = false, wrongAdded = new Set(), editingQid = null;
+let app = null, db = null, items = [], qCounts = {}, currentKp = null, currentQs = [], answersOn = false, wrongAdded = new Set(), editingQid = null, practiceMode = false;
 
 $("gs").innerHTML = '<option value="">全部年级学期</option>' + GK.map(k => `<option value="${k}">${GR[k]}</option>`).join("");
 $("ts").innerHTML = '<option value="">全部知识点类型</option>' + TY.map(t => `<option>${t}</option>`).join("");
@@ -238,8 +245,37 @@ function render() {
 }
 
 function openModal() { $("modal").classList.remove("hidden"); }
-function closeModal() { $("modal").classList.add("hidden"); $("float").classList.add("hidden"); answersOn = false; }
+function setPracticeMode(on) {
+  practiceMode = on;
+  $("modal").classList.toggle("practice-mode", on);
+  $("practiceClose").classList.toggle("hidden", !on);
+  $("close").classList.toggle("hidden", on);
+  document.body.classList.toggle("practice-open", on);
+}
+function closeModal() {
+  setPracticeMode(false);
+  $("modal").classList.add("hidden"); $("float").classList.add("hidden"); answersOn = false;
+}
+function confirmExitPractice() {
+  return confirm("确定要退出练习吗？当前作答进度不会保存。");
+}
+function requestExitPractice() { if (confirmExitPractice()) closeModal(); }
+function leavePracticeIfNeeded(fn) {
+  if (!practiceMode) { fn(); return; }
+  if (confirmExitPractice()) { setPracticeMode(false); fn(); }
+}
 function showFloat(show) { $("float").classList.toggle("hidden", !show); }
+
+// 练习中刷新或关闭浏览器时，弹出浏览器原生确认
+window.addEventListener("beforeunload", e => {
+  if (!practiceMode) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
+// 练习中忽略 Esc 等按键，避免误触退出
+document.addEventListener("keydown", e => {
+  if (practiceMode && (e.key === "Escape" || e.key === "Esc")) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 
 function openDetail(id) {
   const d = items.find(i => i.id === id); if (!d) return;
@@ -277,13 +313,13 @@ async function saveKp(id) {
       const { error } = await db.from("eng_kp").update(data).eq("id", id);
       if (error) throw error;
       Object.assign(items.find(i => i.id === id), data);
-      render(); openDetail(id);
+      render(); practiceMode ? renderPractice(id) : openDetail(id);
     } else {
       const nid = "n" + Date.now();
       const { error } = await db.from("eng_kp").insert({ id: nid, ...data });
       if (error) throw error;
       items.push({ id: nid, ...data }); qCounts[nid] = 0;
-      render(); openDetail(nid);
+      render(); practiceMode ? renderPractice(nid) : openDetail(nid);
     }
   } catch (e) { alert("保存失败：" + (e.message || JSON.stringify(e))); }
 }
@@ -337,6 +373,7 @@ function renderPractice(id) {
 
 async function openPractice(id) {
   currentKp = id; wrongAdded = new Set(); answersOn = false;
+  setPracticeMode(true);
   showFloat(false);
   $("detail").innerHTML = '<p class="muted">正在加载题目…</p>'; openModal();
   try { await loadQuestions(id); renderPractice(id); render(); }
@@ -368,7 +405,8 @@ async function submitQuestion(id) {
     res.innerHTML = '<span class="ok-txt">✔ 正确</span>';
   } else {
     let extra = "";
-    if (!wrongAdded.has(q.id)) {
+    // 仅 AI 生成的题做错时自动入库；题库中已有的题（基础题/自建题/错题）不重复添加
+    if (q.source === "ai" && !wrongAdded.has(q.id)) {
       try {
         const { error } = await db.from("eng_kp_questions").insert({
           kp_id: currentKp, qtype: q.qtype, q: q.q, options: q.options, answer: q.answer,
@@ -475,8 +513,9 @@ ${ref || "（暂无）"}
 $("gs").onchange = $("ts").onchange = render;
 $("q").oninput = render;
 $("add").onclick = () => openEditKp(null);
-$("close").onclick = closeModal;
-$("modal").onclick = e => { if (e.target.id === "modal") closeModal(); };
+$("close").onclick = () => practiceMode ? requestExitPractice() : closeModal();
+$("practiceClose").onclick = requestExitPractice;
+$("modal").onclick = e => { if (practiceMode) return; if (e.target.id === "modal") closeModal(); };
 $("btnAnswers").onclick = () => {
   answersOn = !answersOn;
   $("btnAnswers").textContent = answersOn ? "隐藏答案" : "答案";
@@ -495,8 +534,8 @@ $("detail").onclick = e => {
   const id = b.dataset.id;
   switch (b.dataset.act) {
     case "practice": openPractice(id); break;
-    case "detail": openDetail(id); break;
-    case "editkp": openEditKp(id); break;
+    case "detail": leavePracticeIfNeeded(() => openDetail(id)); break;
+    case "editkp": leavePracticeIfNeeded(() => openEditKp(id)); break;
     case "delkp": delKp(id); break;
     case "refresh": openPractice(id); break;
     case "qnew": qEditor(null); break;

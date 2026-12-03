@@ -336,10 +336,14 @@ async function delKp(id) {
   } catch (e) { alert("删除失败：" + (e.message || JSON.stringify(e))); }
 }
 
+// 练习区只保留选择题：必须带选项且至少两个有效选项
+function isChoiceQuestion(q) {
+  return Array.isArray(q.options) && q.options.filter(o => String(o || "").trim()).length >= 2;
+}
 async function loadQuestions(id) {
   const { data, error } = await db.from("eng_kp_questions").select("*").eq("kp_id", id).order("sort_order", { ascending: true }).order("id", { ascending: true });
   if (error) throw error;
-  currentQs = data || [];
+  currentQs = (data || []).filter(isChoiceQuestion);
   qCounts[id] = currentQs.length;
   return currentQs;
 }
@@ -366,7 +370,7 @@ function renderPractice(id) {
       <button data-act="editkp" data-id="${esc(id)}" class="ghost">修改知识点</button>
       <button data-act="qnew" data-id="${esc(id)}">＋ 新增题目</button>
       <button data-act="refresh" data-id="${esc(id)}" class="ghost">刷新题目</button></div>
-    <div id="qlist">${currentQs.length ? currentQs.map(questionHtml).join("") : '<p class="muted">该知识点暂无题目，可点击“＋ 新增题目”或“AI出题”。</p>'}</div>`;
+    <div id="qlist">${currentQs.length ? currentQs.map(questionHtml).join("") : '<p class="muted">该知识点暂无选择题（非选择题已隐藏），可点击“＋ 新增题目”或“AI出题”生成六年级水平的选择题。</p>'}</div>`;
   showFloat(true);
   $("btnAnswers").textContent = answersOn ? "隐藏答案" : "答案";
 }
@@ -425,12 +429,11 @@ async function submitQuestion(id) {
 function qEditor(q) {
   showFloat(false);
   const opts = Array.isArray(q?.options) ? q.options.join("\n") : "";
-  const types = Array.from(new Set([...QTYPE, q?.qtype].filter(Boolean)));
-  $("detail").innerHTML = `<h2>${q ? "编辑题目" : "新增题目"}</h2>
-    <label>题型<select id="fqtype">${types.map(t => `<option ${q?.qtype === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+  $("detail").innerHTML = `<h2>${q ? "编辑选择题" : "新增选择题"}</h2>
+    <label>题型<input id="fqtype" value="单项选择" readonly></label>
     <label>题干<textarea id="fqq" rows="3">${esc(q?.q || "")}</textarea></label>
-    <label>选项（每行一个，如 A. xxx；非选择题留空）<textarea id="fqo" rows="4">${esc(opts)}</textarea></label>
-    <label>答案<textarea id="fqa" rows="2">${esc(q?.answer || "")}</textarea></label>
+    <label>选项（每行一个，如 A. xxx；至少两个，建议四个）<textarea id="fqo" rows="4">${esc(opts)}</textarea></label>
+    <label>答案（填 A / B / C / D）<textarea id="fqa" rows="2">${esc(q?.answer || "")}</textarea></label>
     <label>解析<textarea id="fqan" rows="3">${esc(q?.analysis || "")}</textarea></label>
     <div class="row"><button id="qsv">保存题目</button><button id="qcancel" class="ghost">取消</button></div>`;
   openModal();
@@ -445,7 +448,10 @@ async function saveQuestion(q) {
     answer: $("fqa").value.trim(), analysis: $("fqan").value.trim()
   };
   if (!payload.q || !payload.answer) { alert("题干和答案不能为空"); return; }
-  if (!payload.options.length) payload.options = null;
+  if (payload.options.length < 2) { alert("选择题必须至少填写两个选项"); return; }
+  if (!/^[A-Da-d]$/.test(payload.answer)) { alert("答案请填写 A / B / C / D"); return; }
+  payload.qtype = "单项选择";
+  payload.answer = payload.answer.toUpperCase();
   try {
     if (q) {
       const { error } = await db.from("eng_kp_questions").update(payload).eq("id", q.id);
@@ -485,27 +491,36 @@ async function aiGenerate() {
   const d = items.find(i => i.id === currentKp);
   const btn = $("btnAI"); const old = btn.textContent; btn.textContent = "生成中…"; btn.disabled = true;
   try {
-    const ref = currentQs.slice(0, 10).map(q => `- [${q.qtype}] ${q.q}`).join("\n");
-    const prompt = `你是资深小学英语教研专家，熟悉中国小学期末考试和小升初命题。请针对下面的知识点，参考已有题目的风格和常考题型，另外出 10 道不重复的新题。
-适用年级：${GR[d.g] || d.g}；类别：${d.t}
+    const ref = currentQs.slice(0, 10).map(q => `- ${q.q}`).join("\n");
+    const prompt = `你是资深小学英语教研专家，熟悉中国小学英语教材与六年级期末命题。请针对下面的知识点，另外出 10 道不重复的新题。
+所属年级：${GR[d.g] || d.g}；类别：${d.t}
 知识点：${d.x}
 已有题目（仅作参考，不要重复）：
 ${ref || "（暂无）"}
-只输出合法 JSON：{"questions":[{"type":"题型","q":"题干","options":["A. ...","B. ...","C. ...","D. ..."]或null,"answer":"标准答案","analysis":"中文解析"}, ...共10个]}
-要求：题型参考单项选择、适当形式填空、句型转换、连词成句、改错、情景交际、判断发音、阅读理解、翻译等；答案准确，英文拼写大小写正确。`;
+只输出合法 JSON：{"questions":[{"q":"题干","options":["A. ...","B. ...","C. ...","D. ..."],"answer":"A","analysis":"中文解析"}, ...共10个]}
+硬性要求：
+1. 每道题必须是单项选择选择题，options 必须恰好 4 项并按 "A. 选项内容" 格式书写；禁止填空题、句型转换、翻译、连词成句、阅读理解等非选择题。
+2. 难度和词汇量适合小学六年级学生水平，不超出六年级教材范围；题干简洁，选项短小，避免生僻词。
+3. answer 只能是 "A"、"B"、"C" 或 "D" 中的一个，对应 options 中的正确答案。
+4. analysis 用简短中文说明为什么选该项。
+5. 10 道题互不重复，也不得与已有题目重复。`;
     const j = await callQwen(prompt);
-    const qs = (j.questions || []).slice(0, 10).map(q => ({
-      qtype: String(q.type || "单项选择"), q: String(q.q || "").trim(),
-      options: Array.isArray(q.options) && q.options.length ? q.options.map(String) : null,
-      answer: String(q.answer ?? "").trim(), analysis: String(q.analysis || "").trim()
-    })).filter(q => q.q && q.answer);
+    const qs = (j.questions || []).slice(0, 10).map(q => {
+      const options = Array.isArray(q.options) ? q.options.map(x => String(x).trim()).filter(Boolean) : [];
+      let answer = (String(q.answer ?? "").trim().toUpperCase().match(/^([A-D])/) || [])[1] || "";
+      if (!answer) {
+        const idx = options.findIndex(o => norm(o) === norm(q.answer));
+        if (idx >= 0) answer = String.fromCharCode(65 + idx);
+      }
+      return { qtype: "单项选择", q: String(q.q || "").trim(), options, answer, analysis: String(q.analysis || "").trim() };
+    }).filter(q => q.q && q.options.length >= 2 && /^[A-D]$/.test(q.answer));
     if (!qs.length) throw new Error("AI 未返回有效题目");
     const max = currentQs.reduce((m, x) => Math.max(m, Number(x.sort_order) || 0), 0);
     const rows = qs.map((q, i) => ({ kp_id: currentKp, ...q, source: "ai", sort_order: max + 1 + i }));
     const { error } = await db.from("eng_kp_questions").insert(rows);
     if (error) throw error;
     await loadQuestions(currentKp); renderPractice(currentKp); render();
-    alert("已新增 10 道 AI 题目（原有题目未被覆盖）。点击查看“答案”可查看答案。");
+    alert(`已新增 ${qs.length} 道 AI 选择题（原有题目未被覆盖）。点击查看“答案”可查看答案。`);
   } catch (e) { alert("AI 出题失败：" + (e.message || JSON.stringify(e))); }
   finally { btn.textContent = old; btn.disabled = false; }
 }

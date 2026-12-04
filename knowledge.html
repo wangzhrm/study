@@ -261,13 +261,13 @@ function lpGet(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d
 let LK={progress:{},seq:{},paper:null};
 function lpSave(){/* 进度已改存 CloudBase 数据库，此函数仅兼容遗留调用 */}
 let paperDbId = null;
-function prog(id){if(!LK.progress[id])LK.progress[id]={answered:0,correct:0,lastAt:null,sessions:[],streak:{},session:null,active:[]};return LK.progress[id]}
+function prog(id){if(!LK.progress[id])LK.progress[id]={answered:0,correct:0,lastAt:null,sessions:[],streak:{},session:null,active:[],pending:[]};return LK.progress[id]}
 
 /* ===== 进度持久化：全部存 CloudBase PG，跨设备同步 ===== */
 async function saveProgress(id){
   if(!db||!id) return;
   const p=prog(id);
-  const row={kp_id:id,seq:LK.seq[id]||null,answered:p.answered||0,correct:p.correct||0,last_at:p.lastAt||null,sessions:p.sessions||[],streak:p.streak||{},session:p.session||{},active_qids:(p.active||[]).map(String)};
+  const row={kp_id:id,seq:LK.seq[id]||null,answered:p.answered||0,correct:p.correct||0,last_at:p.lastAt||null,sessions:p.sessions||[],streak:p.streak||{},session:p.session||{},active_qids:(p.active||[]).map(String),pending_remove:(p.pending||[]).map(String)};
   const {error}=await db.from("eng_progress").upsert(row,{onConflict:"kp_id"});
   if(error) console.warn("saveProgress",error.message||error);
 }
@@ -280,7 +280,7 @@ async function loadProgressFromDb(){
   if(error) throw error;
   (data||[]).forEach(r=>{
     LK.seq[r.kp_id]=r.seq;
-    LK.progress[r.kp_id]={answered:r.answered||0,correct:r.correct||0,lastAt:r.last_at||null,sessions:r.sessions||[],streak:r.streak||{},session:r.session||{},active:Array.isArray(r.active_qids)?r.active_qids.map(String):[]};
+    LK.progress[r.kp_id]={answered:r.answered||0,correct:r.correct||0,lastAt:r.last_at||null,sessions:r.sessions||[],streak:r.streak||{},session:r.session||{},active:Array.isArray(r.active_qids)?r.active_qids.map(String):[],pending:Array.isArray(r.pending_remove)?r.pending_remove.map(String):[]};
   });
 }
 function mergeProgress(target,src){
@@ -304,6 +304,9 @@ function mergeProgress(target,src){
   target.streak=streak;
   if(!target.session&&src.session){target.session=src.session;changed=true}
   if(Array.isArray(src.active)&&src.active.length&&!(target.active||[]).length){target.active=src.active.map(String);changed=true}
+  const pending=target.pending||[];
+  (Array.isArray(src.pending)?src.pending:[]).forEach(x=>{const k=String(x);if(!pending.includes(k)){pending.push(k);changed=true}});
+  target.pending=pending;
   return changed;
 }
 async function savePaper(){
@@ -393,7 +396,11 @@ async function recordAttempt(kpId,q,ok){
     rec.answered=p.session.answered;rec.correct=p.session.correct;
   }
   const k=String(q.id);p.streak[k]=ok?(p.streak[k]||0)+1:0;
-  await saveProgress(kpId);return ok; /* 做对一次即换题，做错保留 */
+  // 答对只做标记，题目暂时保留；下次进入该知识点练习时统一删除并一次性补题
+  if(!Array.isArray(p.pending))p.pending=[];
+  if(ok){if(!p.pending.includes(k))p.pending.push(k)}
+  else{p.pending=p.pending.filter(x=>x!==k)}
+  await saveProgress(kpId);return ok;
 }
 function nextSort(){return currentQs.reduce((m,x)=>Math.max(m,Number(x.sort_order)||0),0)+1}
 function parseChoice(j,max){
@@ -584,7 +591,14 @@ async function openPractice(id) {
   showFloat(false);
   $("detail").innerHTML = '<p class="muted">正在加载题目…</p>'; openModal();
   try {
-    await loadQuestions(id); renderPractice(id); render();
+    await loadQuestions(id);
+    let replaced = 0;
+    try { replaced = await applyPendingReplacements(id); } catch (e) { console.warn("下次换题失败，保留原题", e); }
+    if (replaced) {
+      await loadQuestions(id);
+      toast(`已更换上次答对的 ${replaced} 道题，AI 一次性补齐至 10 题`);
+    }
+    renderPractice(id); render();
     if (currentQs.length < 10) {
       $("detail").insertAdjacentHTML("afterbegin", '<p class="tip" id="topupTip">正在自动补齐题目至 10 道…</p>');
       try { await ensureTen(id); await loadQuestions(id); renderPractice(id); render(); } catch (e) { /* 补齐失败不阻断练习 */ }
@@ -614,10 +628,10 @@ async function submitQuestion(id) {
     ? (card.querySelector('input[type="radio"]:checked') || {}).value
     : (card.querySelector(".answer-input") || {}).value;
   const ok = isCorrect(q, picked);
-  const shouldReplace = await recordAttempt(currentKp, q, ok);
+  await recordAttempt(currentKp, q, ok);
   const res = card.querySelector(".qresult");
   if (ok) {
-    res.innerHTML = '<span class="ok-txt">✔ 正确</span>';
+    res.innerHTML = '<span class="ok-txt">✔ 正确（下次练习时更换此题）</span>';
   } else {
     let extra = "";
     // 仅 AI 生成的题做错时自动入库；题库中已有的题（基础题/自建题/错题）不重复添加
@@ -635,7 +649,6 @@ async function submitQuestion(id) {
   }
   const wrap = card.querySelector(".answrap");
   if (wrap) wrap.classList.remove("hidden");
-  if (shouldReplace) void autoReplace(currentKp, q);
 }
 
 function qEditor(q) {
@@ -696,7 +709,7 @@ async function delQuestion(id) {
 
 
 /* ===== v2 新增：自动换题 / 补齐 10 题 ===== */
-async function ensureTen(kpId, preferType, forceCount) {
+async function ensureTen(kpId, preferType, forceCount, replaceIds) {
   const need = forceCount > 0 ? forceCount : 10 - currentQs.length;
   if (need <= 0) return 0;
   const d = items.find(i => i.id === kpId); if (!d) return 0;
@@ -720,30 +733,33 @@ ${ref || "（暂无）"}
   const rows = qs.map((q, i) => ({ kp_id: kpId, ...q, source: "ai", sort_order: base + i }));
   const { data: inserted, error } = await db.from("eng_kp_questions").insert(rows).select();
   if (error) throw error;
+  // 若指定了待替换题：先生成成功再删除旧题，避免 AI 失败时丢失题目
+  if (replaceIds && replaceIds.length) {
+    const { error: de } = await db.from("eng_kp_questions").delete().in("id", replaceIds.map(String));
+    if (de) throw de;
+  }
   const p = prog(kpId);
-  p.active = [...(p.active || []).map(String), ...(inserted || []).map(r => String(r.id))].slice(-10);
+  const remove = new Set((replaceIds || []).map(String));
+  const active = (p.active || []).map(String).filter(x => !remove.has(x));
+  active.push(...(inserted || []).map(r => String(r.id)));
+  p.active = active.slice(0, 10);
   await saveProgress(kpId);
   return qs.length;
 }
 
-async function autoReplace(kpId, q) {
-  const p = prog(kpId); delete p.streak[String(q.id)];
-  p.active = (p.active || []).map(String).filter(x => x !== String(q.id));
+// 下次进入练习时：删除上次答对的题，AI 一次性补齐到 10 题（每进入一次最多调用一次 AI）
+async function applyPendingReplacements(kpId) {
+  const p = prog(kpId);
+  const pending = (p.pending || []).map(String);
+  if (!pending.length) return 0;
+  const { data: existing, error } = await db.from("eng_kp_questions").select("id").in("id", pending);
+  if (error) throw error;
+  const ids = (existing || []).map(x => String(x.id));
+  if (!ids.length) { p.pending = []; await saveProgress(kpId); return 0; }
+  await ensureTen(kpId, null, ids.length, ids);
+  p.pending = (p.pending || []).map(String).filter(x => !ids.includes(x));
   await saveProgress(kpId);
-  try {
-    const { error } = await db.from("eng_kp_questions").delete().eq("id", q.id);
-    if (error) throw error;
-    currentQs = currentQs.filter(x => String(x.id) !== String(q.id));
-    qCounts[kpId] = currentQs.length;
-    await ensureTen(kpId, q.qtype, 1);
-    await loadQuestions(kpId);
-    if (practiceMode && currentKp === kpId) renderPractice(kpId);
-    render();
-    toast("答对后已移除，AI 已补入相似新题（该知识点仍为 10 题）");
-  } catch (e) {
-    try { await loadQuestions(kpId); if (practiceMode && currentKp === kpId) renderPractice(kpId); render(); } catch (_) {}
-    toast("自动换题失败：" + (e.message || "未知错误"));
-  }
+  return ids.length;
 }
 
 /* ===== v2 新增：标签页 ===== */

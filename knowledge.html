@@ -379,7 +379,14 @@ function seqOf(id){return String(LK.seq[id]||0).padStart(3,"0")}
 function acc(a,c){return a?Math.round(c/a*100)+"%":"—"}
 function fmtLast(ts){if(!ts)return "未练习";const d=new Date(ts);return `${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`}
 function lastHtml(id){const p=prog(id);return `<div class="meta">上次练习：<b>${fmtLast(p.lastAt)}</b></div>`}
-function statHtml(id){const p=prog(id);return `<div class="meta">已练 ${p.answered} 题 · 对 ${p.correct} 题 · 正确率 <b>${acc(p.answered,p.correct)}</b></div>`}
+// 最近一次有效练习（满 3 题）的作答快照；统计在答题时固化，不受题目增删影响
+function lastSession(p){return (p.sessions||[]).reduce((a,x)=>(!a||Number(x.at)>Number(a.at))?x:a,null)}
+function statHtml(id){
+  const p=prog(id), last=lastSession(p);
+  const lastRate=last?acc(last.answered,last.correct):"—";
+  const lastDetail=last?` ${last.correct}/${last.answered}`:"";
+  return `<div class="meta">上次正确率 <b>${lastRate}</b>${lastDetail} · 历史正确率 <b>${acc(p.answered,p.correct)}</b> ${p.correct||0}/${p.answered||0}</div>`;
+}
 function toast(msg){let t=$("toast");if(!t){t=document.createElement("div");t.id="toast";t.className="toast";document.body.appendChild(t)}t.textContent=msg;t.classList.add("show");clearTimeout(window.__toastT);window.__toastT=setTimeout(()=>t.classList.remove("show"),2800)}
 async function startSession(id){const p=prog(id);p.session={at:Date.now(),answered:0,correct:0,active:true,seen:{}};await saveProgress(id)}
 function dayKey(ts){return new Date(ts).toISOString().slice(0,10)}
@@ -778,16 +785,18 @@ function renderAch() {
   const cols = [...dates].sort();
   const sorted = items.slice().sort((a, b) => GK.indexOf(a.g) - GK.indexOf(b.g) || a.id.localeCompare(b.id));
   let html = `<h2>成就 · 练习记录</h2>
-  <p class="tip">每行是知识点序号，每列是练习日期，单元格为该次练习的正确率。只有单次作答满 3 道题才计为一次有效练习；同一天多次练习用 " / " 分隔。</p>
+  <p class="tip">每行是知识点序号，每列是练习日期，单元格为该次练习的正确率。只有单次作答满 3 道题才计为一次有效练习；同一天多次练习用 " / " 分隔。「上次正确率」= 最近一次有效练习的答对/作答；「历史正确率」= 累计答对/累计作答。两种统计均在答题时固化，题目增删不影响。</p>
   <div class="row"><button id="btnMakePaper">成卷（AI 生成综合试卷）</button><button id="btnRefreshAch" class="ghost">刷新统计</button></div>
-  <div class="scroll"><table class="ach-table"><thead><tr><th>序号</th><th>知识点</th>${cols.map(d => `<th title="${d}">${d.slice(5)}</th>`).join("")}<th>累计</th></tr></thead><tbody>`;
+  <div class="scroll"><table class="ach-table"><thead><tr><th>序号</th><th>知识点</th>${cols.map(d => `<th title="${d}">${d.slice(5)}</th>`).join("")}<th>上次正确率</th><th>历史正确率</th></tr></thead><tbody>`;
   sorted.forEach(d => {
     const p = LK.progress[d.id] || {};
     const cells = cols.map(date => {
       const recs = (p.sessions || []).filter(x => dayKey(x.at) === date);
       return `<td>${recs.length ? recs.map(x => acc(x.answered, x.correct)).join(" / ") : "—"}</td>`;
     }).join("");
-    html += `<tr><td>${seqOf(d.id)}</td><td class="kp">${esc(d.x)}</td>${cells}<td>${acc(p.answered, p.correct)}</td></tr>`;
+    const last = lastSession(p);
+    const lastRate = last ? acc(last.answered, last.correct) : "—";
+    html += `<tr><td>${seqOf(d.id)}</td><td class="kp">${esc(d.x)}</td>${cells}<td>${lastRate}</td><td>${acc(p.answered, p.correct)}</td></tr>`;
   });
   html += `</tbody></table></div>`;
   $("achOut").innerHTML = html;

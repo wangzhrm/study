@@ -68,6 +68,29 @@ body.practice-open{overflow:hidden}
 #practiceClose{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:40;padding:6px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.42);color:#fff;font-size:.85rem;box-shadow:0 2px 10px rgba(0,0,0,.25);backdrop-filter:blur(4px)}
 #practiceClose:hover{background:rgba(0,0,0,.62)}
 @media (max-width:600px){#float{right:10px;bottom:10px}#float button{padding:10px 14px;font-size:.9rem}.modal.practice-mode .box{padding:52px 12px 92px}}
+/* ===== v2 新增：序号 / 统计 / 标签页 / 成就 / 综合测试 ===== */
+.tabs{display:flex;gap:6px;max-width:900px;margin:10px auto 0;border-bottom:1px solid var(--line)}
+.tabs button{border-radius:8px 8px 0 0;background:transparent;color:var(--muted);border:1px solid var(--line);border-bottom:0;padding:9px 16px}
+.tabs button.on{background:var(--card);color:var(--accent);font-weight:600}
+.seq{display:inline-block;min-width:32px;padding:2px 6px;border-radius:6px;background:#6c5ce7;color:#fff;font-size:.72rem;margin-right:6px;font-variant-numeric:tabular-nums}
+.card-side{flex-direction:column;align-items:flex-end;gap:3px}
+.meta{font-size:.72rem;color:var(--muted);line-height:1.5;text-align:right;margin-top:4px}
+.meta b{color:var(--accent);font-weight:600}
+.ach-wrap,.test-wrap{max-width:900px;margin:0 auto;padding-bottom:40px}
+.ach-table{width:100%;border-collapse:collapse;font-size:.8rem;background:var(--card);border:1px solid var(--line)}
+.ach-table th,.ach-table td{border:1px solid var(--line);padding:6px 8px;text-align:center;white-space:nowrap}
+.ach-table th{color:var(--accent);background:var(--card);position:sticky;top:0}
+.ach-table td.kp{text-align:left;white-space:normal;min-width:210px}
+.scroll{overflow:auto;max-width:100%;border-radius:8px}
+.chk-list{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--card)}
+.chk-list label{display:flex;gap:8px;align-items:flex-start;margin:6px 0;color:var(--text);font-size:.88rem;line-height:1.5}
+.chk-list input{margin-top:4px;flex-shrink:0}
+.tip{font-size:.82rem;color:var(--muted);line-height:1.6;margin:8px 0}
+.score{font-size:.9rem;margin:10px 0;color:var(--muted)}
+.score b{color:var(--accent);font-size:1.05rem}
+.toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:rgba(0,0,0,.82);color:#fff;padding:10px 16px;border-radius:8px;z-index:60;font-size:.9rem;opacity:0;pointer-events:none;transition:opacity .2s;max-width:88vw;text-align:center}
+.toast.show{opacity:1}
+@media (max-width:600px){.ach-table td.kp{min-width:150px}.meta{font-size:.68rem}}
 
 </style>
 </head>
@@ -76,6 +99,12 @@ body.practice-open{overflow:hidden}
 <h1>小学英语知识点库</h1>
 <div class="sub" id="status">连接中…</div>
 </header>
+<nav class="tabs" id="tabs">
+<button data-tab="kp" class="on">知识点库</button>
+<button data-tab="ach">成就</button>
+<button data-tab="test">综合测试</button>
+</nav>
+<div id="view-kp">
 <div class="bar">
 <select id="gs" aria-label="年级学期"></select>
 <select id="ts" aria-label="知识点类型"></select>
@@ -84,12 +113,18 @@ body.practice-open{overflow:hidden}
 </div>
 <div class="count" id="cnt"></div>
 <main id="out"></main>
+</div>
+<div id="view-ach" class="hidden"><div class="ach-wrap" id="achOut"></div></div>
+<div id="view-test" class="hidden"><div class="test-wrap" id="testOut"></div></div>
 <button id="practiceClose" class="hidden" aria-label="退出练习">✕ 退出练习</button>
 <div id="float" class="hidden">
 <button id="btnAnswers">答案</button><button id="btnAI">AI出题</button>
 </div>
 <div id="modal" class="modal hidden">
 <div class="box"><button class="close" id="close" aria-label="关闭">✕</button><div id="detail"></div></div>
+</div>
+<div id="paperModal" class="modal hidden">
+<div class="box"><button class="close" id="paperClose" aria-label="关闭">✕</button><div id="paperDetail"></div></div>
 </div>
 
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
@@ -220,6 +255,52 @@ const QWEN_KEY = "sk-7c05d9f825484840b0bfc008176a89d5";
 
 const QTYPE = ["单项选择","用所给词的适当形式填空","选词填空","根据首字母填空","句型转换","连词成句","改错","情景交际补全对话","判断发音","阅读理解","翻译题","仿写句子"];
 const SRC = {base:"基础题",ai:"AI出题",wrong:"错题",manual:"自建题"};
+
+/* ===== v2 新增：本地进度数据（序号 / 练习记录 / 试卷） ===== */
+const LSK={progress:"eng_progress_v2",seq:"eng_seq_v1",paper:"eng_paper_v1"};
+function lpGet(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+let LK={progress:lpGet(LSK.progress,{}),seq:lpGet(LSK.seq,{}),paper:lpGet(LSK.paper,null)};
+function lpSave(){try{localStorage.setItem(LSK.progress,JSON.stringify(LK.progress));localStorage.setItem(LSK.seq,JSON.stringify(LK.seq));localStorage.setItem(LSK.paper,JSON.stringify(LK.paper))}catch(e){}}
+function prog(id){if(!LK.progress[id])LK.progress[id]={answered:0,correct:0,lastAt:null,sessions:[],streak:{},session:null};return LK.progress[id]}
+function ensureSeq(){
+  const sorted=items.slice().sort((a,b)=>GK.indexOf(a.g)-GK.indexOf(b.g)||a.id.localeCompare(b.id));
+  let max=0;Object.values(LK.seq).forEach(n=>{if(Number(n)>max)max=Number(n)});
+  let changed=false;
+  sorted.forEach((d,i)=>{if(!LK.seq[d.id]){LK.seq[d.id]=max?++max:i+1;changed=true}});
+  if(changed)lpSave();
+}
+function seqOf(id){return String(LK.seq[id]||0).padStart(3,"0")}
+function acc(a,c){return a?Math.round(c/a*100)+"%":"—"}
+function fmtLast(ts){if(!ts)return "未练习";const d=new Date(ts);return `${String(d.getMonth()+1).padStart(2,"0")}/${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`}
+function lastHtml(id){const p=prog(id);return `<div class="meta">上次练习：<b>${fmtLast(p.lastAt)}</b></div>`}
+function statHtml(id){const p=prog(id);return `<div class="meta">已练 ${p.answered} 题 · 对 ${p.correct} 题 · 正确率 <b>${acc(p.answered,p.correct)}</b></div>`}
+function toast(msg){let t=$("toast");if(!t){t=document.createElement("div");t.id="toast";t.className="toast";document.body.appendChild(t)}t.textContent=msg;t.classList.add("show");clearTimeout(window.__toastT);window.__toastT=setTimeout(()=>t.classList.remove("show"),2800)}
+function startSession(id){const p=prog(id);p.session={at:Date.now(),answered:0,correct:0,active:true,seen:{}};lpSave()}
+function dayKey(ts){return new Date(ts).toISOString().slice(0,10)}
+function recordAttempt(kpId,q,ok){
+  const p=prog(kpId);p.answered++;if(ok)p.correct++;
+  if(!p.session||!p.session.active)p.session={at:Date.now(),answered:0,correct:0,active:true,seen:{}};
+  if(!p.session.seen)p.session.seen={};
+  const sk=String(q.id);
+  if(!p.session.seen[sk]){p.session.seen[sk]=1;p.session.answered++;if(ok)p.session.correct++;}
+  if(p.session.answered>=3){
+    p.lastAt=p.session.at;
+    let rec=p.sessions.find(x=>x.at===p.session.at);
+    if(!rec){rec={at:p.session.at,answered:0,correct:0};p.sessions.push(rec)}
+    rec.answered=p.session.answered;rec.correct=p.session.correct;
+  }
+  const k=String(q.id);p.streak[k]=ok?(p.streak[k]||0)+1:0;
+  lpSave();return ok&&p.streak[k]>=2;
+}
+function nextSort(){return currentQs.reduce((m,x)=>Math.max(m,Number(x.sort_order)||0),0)+1}
+function parseChoice(j,max){
+  return (j.questions||[]).map(q=>{
+    const options=Array.isArray(q.options)?q.options.map(x=>String(x).trim()).filter(Boolean):[];
+    let answer=(String(q.answer??"").trim().toUpperCase().match(/^([A-D])/)||[])[1]||"";
+    if(!answer){const idx=options.findIndex(o=>norm(o)===norm(q.answer));if(idx>=0)answer=String.fromCharCode(65+idx)}
+    return {qtype:"单项选择",q:String(q.q||"").trim(),options,answer,analysis:String(q.analysis||"").trim()};
+  }).filter(q=>q.q&&q.options.length>=2&&/^[A-D]$/.test(q.answer)).slice(0,max||999);
+}
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const nl2br = s => esc(s).replace(/\n/g, "<br>");
@@ -237,10 +318,10 @@ function render() {
     .sort((a, b) => GK.indexOf(a.g) - GK.indexOf(b.g) || a.id.localeCompare(b.id));
   $("cnt").textContent = `共 ${list.length} 条（总计 ${items.length} 条）`;
   $("out").innerHTML = list.map(d => `<div class="card" data-id="${esc(d.id)}">
-    <div class="card-main"><span class="b g">${esc(GR[d.g] || d.g)}</span><span class="b t">${esc(d.t)}</span>
+    <div class="card-main"><span class="seq">${seqOf(d.id)}</span><span class="b g">${esc(GR[d.g] || d.g)}</span><span class="b t">${esc(d.t)}</span>
     ${qCounts[d.id] ? `<span class="b qcnt">${qCounts[d.id]} 题</span>` : ""}
     <p>${esc(d.x)}</p></div>
-    <div class="card-side"><button class="practice" data-act="practice" data-id="${esc(d.id)}">练习</button></div>
+    <div class="card-side">${lastHtml(d.id)}<button class="practice" data-act="practice" data-id="${esc(d.id)}">练习</button>${statHtml(d.id)}</div>
   </div>`).join("") || '<div class="empty">没有符合条件的知识点</div>';
 }
 
@@ -255,6 +336,7 @@ function setPracticeMode(on) {
 function closeModal() {
   setPracticeMode(false);
   $("modal").classList.add("hidden"); $("float").classList.add("hidden"); answersOn = false;
+  render();
 }
 function confirmExitPractice() {
   return confirm("确定要退出练习吗？当前作答进度不会保存。");
@@ -280,7 +362,7 @@ document.addEventListener("keydown", e => {
 function openDetail(id) {
   const d = items.find(i => i.id === id); if (!d) return;
   showFloat(false);
-  $("detail").innerHTML = `<h2>${esc(GR[d.g] || d.g)} · ${esc(d.t)}</h2>
+  $("detail").innerHTML = `<h2><span class="seq">${seqOf(id)}</span>${esc(GR[d.g] || d.g)} · ${esc(d.t)}</h2>
     <h3>知识点大意</h3><p class="kp">${esc(d.x)}</p>
     <h3>具体内容</h3><div class="ex">${d.ex ? nl2br(d.ex) : '<span class="muted">暂无具体内容，点击“修改知识点”补充。</span>'}</div>
     <div class="row"><button data-act="editkp" data-id="${esc(id)}" class="ghost">修改知识点</button>
@@ -364,7 +446,7 @@ function questionHtml(q, i) {
 
 function renderPractice(id) {
   const d = items.find(i => i.id === id); if (!d) return;
-  $("detail").innerHTML = `<h2>${esc(GR[d.g] || d.g)} · ${esc(d.t)} · 练习</h2>
+  $("detail").innerHTML = `<h2><span class="seq">${seqOf(id)}</span>${esc(GR[d.g] || d.g)} · ${esc(d.t)} · 练习</h2>
     <p class="kp">${esc(d.x)}</p>
     <div class="row"><button data-act="detail" data-id="${esc(id)}" class="ghost">返回详情</button>
       <button data-act="editkp" data-id="${esc(id)}" class="ghost">修改知识点</button>
@@ -377,10 +459,18 @@ function renderPractice(id) {
 
 async function openPractice(id) {
   currentKp = id; wrongAdded = new Set(); answersOn = false;
+  startSession(id);
   setPracticeMode(true);
   showFloat(false);
   $("detail").innerHTML = '<p class="muted">正在加载题目…</p>'; openModal();
-  try { await loadQuestions(id); renderPractice(id); render(); }
+  try {
+    await loadQuestions(id); renderPractice(id); render();
+    if (currentQs.length < 10) {
+      $("detail").insertAdjacentHTML("afterbegin", '<p class="tip" id="topupTip">正在自动补齐题目至 10 道…</p>');
+      try { await ensureTen(id); await loadQuestions(id); renderPractice(id); render(); } catch (e) { /* 补齐失败不阻断练习 */ }
+      const tip = $("topupTip"); if (tip) tip.remove();
+    }
+  }
   catch (e) { $("detail").innerHTML = '<p class="muted">题目加载失败：' + esc(e.message || JSON.stringify(e)) + "</p>"; }
 }
 
@@ -404,6 +494,7 @@ async function submitQuestion(id) {
     ? (card.querySelector('input[type="radio"]:checked') || {}).value
     : (card.querySelector(".answer-input") || {}).value;
   const ok = isCorrect(q, picked);
+  const shouldReplace = recordAttempt(currentKp, q, ok);
   const res = card.querySelector(".qresult");
   if (ok) {
     res.innerHTML = '<span class="ok-txt">✔ 正确</span>';
@@ -424,6 +515,7 @@ async function submitQuestion(id) {
   }
   const wrap = card.querySelector(".answrap");
   if (wrap) wrap.classList.remove("hidden");
+  if (shouldReplace) void autoReplace(currentKp, q);
 }
 
 function qEditor(q) {
@@ -472,6 +564,194 @@ async function delQuestion(id) {
     if (error) throw error;
     await loadQuestions(currentKp); renderPractice(currentKp); render();
   } catch (e) { alert("删除失败：" + (e.message || JSON.stringify(e))); }
+}
+
+
+/* ===== v2 新增：自动换题 / 补齐 10 题 ===== */
+async function ensureTen(kpId, preferType, forceCount) {
+  const need = forceCount > 0 ? forceCount : 10 - currentQs.length;
+  if (need <= 0) return 0;
+  const d = items.find(i => i.id === kpId); if (!d) return 0;
+  const ref = currentQs.slice(0, 20).map(q => "- " + q.q).join("\n");
+  const prompt = `你是资深小学英语教研专家。请针对下面的知识点，另外出 ${need} 道不重复的新题。
+所属年级：${GR[d.g] || d.g}；类别：${d.t}
+知识点：${d.x}
+${preferType ? "题型限定为：" + preferType + "。\n" : ""}已有题目（仅作参考，绝不要重复或高度相似）：
+${ref || "（暂无）"}
+只输出合法 JSON：{"questions":[{"q":"题干","options":["A. ...","B. ...","C. ...","D. ..."],"answer":"A","analysis":"中文解析"}, ...]}
+硬性要求：
+1. 每题必须是单项选择，options 恰好 4 项且按 "A. 内容" 格式；禁止填空、翻译、阅读等非选择题。
+2. 难度与词汇适合小学生（不超过六年级），题干简洁，选项短小。
+3. answer 只能是 A/B/C/D 之一，且与 options 对应。
+4. analysis 用简短中文说明。
+5. ${need} 道题互不重复，也与已有题目在情境、词汇、问法上明显不同。`;
+  const j = await callQwen(prompt);
+  const qs = parseChoice(j, need);
+  if (!qs.length) throw new Error("AI 未返回有效题目");
+  const base = nextSort();
+  const rows = qs.map((q, i) => ({ kp_id: kpId, ...q, source: "ai", sort_order: base + i }));
+  const { error } = await db.from("eng_kp_questions").insert(rows);
+  if (error) throw error;
+  return qs.length;
+}
+
+async function autoReplace(kpId, q) {
+  const p = prog(kpId); delete p.streak[String(q.id)]; lpSave();
+  try {
+    const { error } = await db.from("eng_kp_questions").delete().eq("id", q.id);
+    if (error) throw error;
+    currentQs = currentQs.filter(x => String(x.id) !== String(q.id));
+    qCounts[kpId] = currentQs.length;
+    await ensureTen(kpId, q.qtype, 1);
+    await loadQuestions(kpId);
+    if (practiceMode && currentKp === kpId) renderPractice(kpId);
+    render();
+    toast("该题连续答对 2 次：已移除，AI 已补入同类型新题");
+  } catch (e) { toast("自动换题失败：" + (e.message || "未知错误")); }
+}
+
+/* ===== v2 新增：标签页 ===== */
+function switchTab(name) {
+  ["kp", "ach", "test"].forEach(k => $("view-" + k).classList.toggle("hidden", k !== name));
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  if (name === "ach") renderAch();
+  if (name === "test") renderTest();
+  window.scrollTo(0, 0);
+}
+
+/* ===== v2 新增：成就表格 ===== */
+function renderAch() {
+  const dates = new Set();
+  Object.values(LK.progress).forEach(p => (p.sessions || []).forEach(x => dates.add(dayKey(x.at))));
+  const cols = [...dates].sort();
+  const sorted = items.slice().sort((a, b) => GK.indexOf(a.g) - GK.indexOf(b.g) || a.id.localeCompare(b.id));
+  let html = `<h2>成就 · 练习记录</h2>
+  <p class="tip">每行是知识点序号，每列是练习日期，单元格为该次练习的正确率。只有单次作答满 3 道题才计为一次有效练习；同一天多次练习用 " / " 分隔。</p>
+  <div class="row"><button id="btnMakePaper">成卷（AI 生成综合试卷）</button><button id="btnRefreshAch" class="ghost">刷新统计</button></div>
+  <div class="scroll"><table class="ach-table"><thead><tr><th>序号</th><th>知识点</th>${cols.map(d => `<th title="${d}">${d.slice(5)}</th>`).join("")}<th>累计</th></tr></thead><tbody>`;
+  sorted.forEach(d => {
+    const p = LK.progress[d.id] || {};
+    const cells = cols.map(date => {
+      const recs = (p.sessions || []).filter(x => dayKey(x.at) === date);
+      return `<td>${recs.length ? recs.map(x => acc(x.answered, x.correct)).join(" / ") : "—"}</td>`;
+    }).join("");
+    html += `<tr><td>${seqOf(d.id)}</td><td class="kp">${esc(d.x)}</td>${cells}<td>${acc(p.answered, p.correct)}</td></tr>`;
+  });
+  html += `</tbody></table></div>`;
+  $("achOut").innerHTML = html;
+  $("btnMakePaper").onclick = openPaperModal;
+  $("btnRefreshAch").onclick = renderAch;
+}
+
+/* ===== v2 新增：成卷 ===== */
+function openPaperModal() {
+  const sorted = items.slice().sort((a, b) => GK.indexOf(a.g) - GK.indexOf(b.g) || a.id.localeCompare(b.id));
+  $("paperDetail").innerHTML = `<h2>成卷 · AI 生成综合试卷</h2>
+    <p class="tip">勾选知识点并设置题目数量，AI 将生成全部为单项选择题的综合试卷，生成后自动进入「综合测试」。</p>
+    <div class="row"><button id="paperAll" class="ghost">全选</button><button id="paperNone" class="ghost">清空</button>
+      <label style="margin:0;flex-shrink:0">题目数量 <input id="paperN" type="number" min="1" max="100" value="20" style="width:84px;display:inline-block;padding:7px"></label></div>
+    <div class="chk-list" id="paperList">${sorted.map(d => `<label><input type="checkbox" value="${esc(d.id)}"><span><b>${seqOf(d.id)}</b> · ${esc(GR[d.g] || d.g)} · ${esc(d.t)} · ${esc(d.x)}</span></label>`).join("")}</div>
+    <div class="row"><button id="paperGo">确认成卷</button><button id="paperCancel" class="ghost">取消</button></div>`;
+  $("paperModal").classList.remove("hidden");
+  $("paperAll").onclick = () => document.querySelectorAll("#paperList input").forEach(x => x.checked = true);
+  $("paperNone").onclick = () => document.querySelectorAll("#paperList input").forEach(x => x.checked = false);
+  $("paperCancel").onclick = () => $("paperModal").classList.add("hidden");
+  $("paperGo").onclick = () => void makePaper();
+}
+
+async function makePaper() {
+  const ids = [...document.querySelectorAll("#paperList input:checked")].map(x => x.value);
+  if (!ids.length) { alert("请至少勾选一个知识点"); return; }
+  const total = Math.max(1, Math.min(100, Number($("paperN").value) || 10));
+  const btn = $("paperGo"), old = btn.textContent; btn.textContent = "生成中…"; btn.disabled = true;
+  try {
+    const kps = ids.map(id => { const d = items.find(i => i.id === id); return d; }).filter(Boolean);
+    const desc = kps.map(d => `序号${seqOf(d.id)}｜${GR[d.g] || d.g}｜${d.t}｜${d.x}｜${(d.ex || "").slice(0, 220)}`).join("\n");
+    const all = []; let used = "";
+    while (all.length < total) {
+      const batch = Math.min(10, total - all.length);
+      const prompt = `你是资深小学英语教研专家。请围绕下面的知识点，出 ${batch} 道单项选择题（综合试卷的一部分）。
+知识点（每行一个）：
+${desc}
+${used ? "已经出过的题目（不要重复或高度相似）：\n" + used : ""}
+只输出合法 JSON：{"questions":[{"kp_id":"知识点的id值","q":"题干","options":["A. ...","B. ...","C. ...","D. ..."],"answer":"A","analysis":"中文解析"}, ...]}
+硬性要求：
+1. 恰好 ${batch} 道题，全部是单项选择；options 恰好 4 项且按 "A. 内容" 格式；禁止填空、翻译、阅读等非选择题。
+2. 题目尽量均匀覆盖上面的知识点；kp_id 必须原样填写该知识点的 id 值。
+3. 难度与词汇适合小学生（不超过六年级），题干简洁。
+4. answer 只能是 A/B/C/D 之一；analysis 用简短中文。`;
+      const j = await callQwen(prompt);
+      const qs = parseChoice(j, batch);
+      if (!qs.length) throw new Error("AI 未返回有效题目");
+      qs.forEach((q, i) => {
+        const raw = (j.questions || [])[i];
+        q.kp_id = ids.includes(raw && String(raw.kp_id)) ? String(raw.kp_id) : ids[all.length % ids.length];
+        q.id = "p" + Date.now() + "_" + (all.length + i);
+        used += "- " + q.q + "\n";
+      });
+      all.push(...qs);
+    }
+    LK.paper = { createdAt: Date.now(), kpIds: ids, total, questions: all, answers: {}, graded: {} };
+    lpSave();
+    $("paperModal").classList.add("hidden");
+    switchTab("test");
+    toast("已生成 " + all.length + " 道选择题，进入综合测试");
+  } catch (e) { alert("成卷失败：" + (e.message || JSON.stringify(e))); }
+  finally { btn.textContent = old; btn.disabled = false; }
+}
+
+/* ===== v2 新增：综合测试 ===== */
+function testQuestionHtml(q, i) {
+  const opts = Array.isArray(q.options) ? q.options : [];
+  const picked = LK.paper.answers[q.id];
+  const graded = Object.prototype.hasOwnProperty.call(LK.paper.graded || {}, q.id);
+  const kp = items.find(x => x.id === q.kp_id);
+  return `<div class="qcard" data-qid="${esc(q.id)}">
+    <div class="qhead"><span class="b g">${i + 1}. ${esc(q.qtype)}</span>${kp ? `<span class="b t">${seqOf(kp.id)} · ${esc(kp.t)}</span>` : ""}</div>
+    <div class="qtext">${nl2br(q.q)}</div>
+    <div class="opt">${opts.map((o, j) => `<label class="optline"><input type="radio" name="tq_${esc(q.id)}" value="${String.fromCharCode(65 + j)}" ${picked === String.fromCharCode(65 + j) ? "checked" : ""}> ${esc(o)}</label>`).join("")}</div>
+    <div class="row"><button class="submitq" data-act="tsubmit" data-id="${esc(q.id)}">提交本题</button><span class="qresult">${graded ? (LK.paper.graded[q.id] ? '<span class="ok-txt">✔ 正确</span>' : '<span class="bad-txt">✘ 错误</span>') : ""}</span></div>
+    <div class="answrap${graded || answersOn ? "" : " hidden"}"><div>答案：${esc(q.answer)}</div><div class="muted">解析：${esc(q.analysis || "—")}</div></div>
+  </div>`;
+}
+
+function renderTestScore() {
+  const p = LK.paper; if (!p) return;
+  const keys = Object.keys(p.graded || {});
+  const ok = keys.filter(k => p.graded[k]).length;
+  $("testScore").innerHTML = `已作答 <b>${keys.length}</b> / ${p.questions.length} 题 · 答对 <b>${ok}</b> 题 · 正确率 <b>${acc(keys.length, ok)}</b>`;
+}
+
+function renderTest() {
+  const p = LK.paper;
+  if (!p || !p.questions || !p.questions.length) {
+    $("testOut").innerHTML = `<h2>综合测试</h2><p class="tip">还没有试卷。请到「成就」标签页点击「成卷」，选择知识点并生成题目。</p><div class="row"><button id="testGoAch" class="ghost">前往成就页</button></div>`;
+    $("testGoAch").onclick = () => switchTab("ach");
+    return;
+  }
+  $("testOut").innerHTML = `<h2>综合测试</h2>
+    <p class="tip">生成于 ${fmtLast(p.createdAt)} · 共 ${p.questions.length} 道单项选择题 · 覆盖 ${p.kpIds.length} 个知识点（序号 ${p.kpIds.map(id => seqOf(id)).join("、")}）</p>
+    <div class="score" id="testScore"></div>
+    <div class="row"><button id="testGoAch" class="ghost">重新成卷</button><button id="testClear" class="danger">清除试卷</button><button id="testAnswers" class="ghost">显示/隐藏答案</button></div>
+    <div id="testQs">${p.questions.map(testQuestionHtml).join("")}</div>`;
+  renderTestScore();
+  $("testGoAch").onclick = () => switchTab("ach");
+  $("testClear").onclick = () => { if (confirm("确定清除当前试卷吗？")) { LK.paper = null; lpSave(); renderTest(); } };
+  $("testAnswers").onclick = () => document.querySelectorAll("#testQs .answrap").forEach(el => el.classList.toggle("hidden"));
+}
+
+function submitTestQuestion(id) {
+  const p = LK.paper; if (!p) return;
+  const q = p.questions.find(x => String(x.id) === String(id)); if (!q) return;
+  const card = document.querySelector(`#testQs .qcard[data-qid="${id}"]`); if (!card) return;
+  const picked = (card.querySelector('input[type="radio"]:checked') || {}).value;
+  if (!picked) { toast("请先选择一个答案"); return; }
+  const ok = isCorrect(q, picked);
+  p.answers = p.answers || {}; p.graded = p.graded || {};
+  p.answers[q.id] = picked; p.graded[q.id] = ok; lpSave();
+  card.querySelector(".qresult").innerHTML = ok ? '<span class="ok-txt">✔ 正确</span>' : '<span class="bad-txt">✘ 错误，正确答案：' + esc(q.answer) + "</span>";
+  card.querySelector(".answrap").classList.remove("hidden");
+  renderTestScore();
 }
 
 async function callQwen(prompt) {
@@ -524,6 +804,14 @@ ${ref || "（暂无）"}
   } catch (e) { alert("AI 出题失败：" + (e.message || JSON.stringify(e))); }
   finally { btn.textContent = old; btn.disabled = false; }
 }
+
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+$("paperClose").onclick = () => $("paperModal").classList.add("hidden");
+$("paperModal").onclick = e => { if (e.target.id === "paperModal") $("paperModal").classList.add("hidden"); };
+$("testOut").onclick = e => {
+  const b = e.target.closest('button[data-act="tsubmit"]');
+  if (b) submitTestQuestion(b.dataset.id);
+};
 
 $("gs").onchange = $("ts").onchange = render;
 $("q").oninput = render;
@@ -579,6 +867,7 @@ async function seedIfEmpty() {
     const { data, error } = await db.from("eng_kp").select("*");
     if (error) throw error;
     items = data || [];
+    ensureSeq();
     let qd = [], from = 0;
     while (true) {
       const { data: batch, error: qe } = await db.from("eng_kp_questions").select("kp_id").range(from, from + 999);

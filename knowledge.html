@@ -1019,7 +1019,15 @@ async function seedIfEmpty() {
       from += 1000;
     }
     qCounts = {};
-    qd.forEach(x => { qCounts[x.kp_id] = (qCounts[x.kp_id] || 0) + 1; });
+    const totals = {};
+    qd.forEach(x => { totals[x.kp_id] = (totals[x.kp_id] || 0) + 1; });
+    let activeMap = {};
+    try {
+      const { data: pd } = await db.from("eng_progress").select("kp_id,active_qids");
+      (pd || []).forEach(r => { if (Array.isArray(r.active_qids) && r.active_qids.length) activeMap[r.kp_id] = r.active_qids.length; });
+    } catch (_) {}
+    // 卡片/详情显示的是“练习集”题数（固定 10 题），不是题库里累积的总题数
+    Object.keys(totals).forEach(k => { qCounts[k] = activeMap[k] || Math.min(10, totals[k]); });
     setStatus(`已连接数据库 · ${items.length} 个知识点 · ${qd.length} 道题目 · 进度跨设备同步`);
     render();
   } catch (e) {

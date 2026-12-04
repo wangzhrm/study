@@ -261,13 +261,13 @@ function lpGet(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d
 let LK={progress:{},seq:{},paper:null};
 function lpSave(){/* 进度已改存 CloudBase 数据库，此函数仅兼容遗留调用 */}
 let paperDbId = null;
-function prog(id){if(!LK.progress[id])LK.progress[id]={answered:0,correct:0,lastAt:null,sessions:[],streak:{},session:null};return LK.progress[id]}
+function prog(id){if(!LK.progress[id])LK.progress[id]={answered:0,correct:0,lastAt:null,sessions:[],streak:{},session:null,active:[]};return LK.progress[id]}
 
 /* ===== 进度持久化：全部存 CloudBase PG，跨设备同步 ===== */
 async function saveProgress(id){
   if(!db||!id) return;
   const p=prog(id);
-  const row={kp_id:id,seq:LK.seq[id]||null,answered:p.answered||0,correct:p.correct||0,last_at:p.lastAt||null,sessions:p.sessions||[],streak:p.streak||{},session:p.session||{}};
+  const row={kp_id:id,seq:LK.seq[id]||null,answered:p.answered||0,correct:p.correct||0,last_at:p.lastAt||null,sessions:p.sessions||[],streak:p.streak||{},session:p.session||{},active_qids:(p.active||[]).map(String)};
   const {error}=await db.from("eng_progress").upsert(row,{onConflict:"kp_id"});
   if(error) console.warn("saveProgress",error.message||error);
 }
@@ -280,7 +280,7 @@ async function loadProgressFromDb(){
   if(error) throw error;
   (data||[]).forEach(r=>{
     LK.seq[r.kp_id]=r.seq;
-    LK.progress[r.kp_id]={answered:r.answered||0,correct:r.correct||0,lastAt:r.last_at||null,sessions:r.sessions||[],streak:r.streak||{},session:r.session||{}};
+    LK.progress[r.kp_id]={answered:r.answered||0,correct:r.correct||0,lastAt:r.last_at||null,sessions:r.sessions||[],streak:r.streak||{},session:r.session||{},active:Array.isArray(r.active_qids)?r.active_qids.map(String):[]};
   });
 }
 function mergeProgress(target,src){
@@ -303,6 +303,7 @@ function mergeProgress(target,src){
   });
   target.streak=streak;
   if(!target.session&&src.session){target.session=src.session;changed=true}
+  if(Array.isArray(src.active)&&src.active.length&&!(target.active||[]).length){target.active=src.active.map(String);changed=true}
   return changed;
 }
 async function savePaper(){
@@ -392,7 +393,7 @@ async function recordAttempt(kpId,q,ok){
     rec.answered=p.session.answered;rec.correct=p.session.correct;
   }
   const k=String(q.id);p.streak[k]=ok?(p.streak[k]||0)+1:0;
-  await saveProgress(kpId);return ok&&p.streak[k]>=2;
+  await saveProgress(kpId);return ok; /* 做对一次即换题，做错保留 */
 }
 function nextSort(){return currentQs.reduce((m,x)=>Math.max(m,Number(x.sort_order)||0),0)+1}
 function parseChoice(j,max){
@@ -527,7 +528,24 @@ function isChoiceQuestion(q) {
 async function loadQuestions(id) {
   const { data, error } = await db.from("eng_kp_questions").select("*").eq("kp_id", id).order("sort_order", { ascending: true }).order("id", { ascending: true });
   if (error) throw error;
-  currentQs = (data || []).filter(isChoiceQuestion);
+  const all = (data || []).filter(isChoiceQuestion);
+  const p = prog(id);
+  const byId = new Map(all.map(q => [String(q.id), q]));
+  const seen = new Set();
+  const picked = [];
+  (Array.isArray(p.active) ? p.active : []).forEach(raw => {
+    const key = String(raw), q = byId.get(key);
+    if (q && !seen.has(key)) { picked.push(q); seen.add(key); }
+  });
+  // 从题库剩余题目中补足到 10 道（题意：练习页始终只显示 10 道题）
+  for (const q of all) {
+    if (picked.length >= 10) break;
+    const key = String(q.id);
+    if (!seen.has(key)) { picked.push(q); seen.add(key); }
+  }
+  currentQs = picked.slice(0, 10);
+  p.active = currentQs.map(q => String(q.id));
+  await saveProgress(id);
   qCounts[id] = currentQs.length;
   return currentQs;
 }
@@ -652,8 +670,13 @@ async function saveQuestion(q) {
       if (error) throw error;
     } else {
       const max = currentQs.reduce((m, x) => Math.max(m, Number(x.sort_order) || 0), 0);
-      const { error } = await db.from("eng_kp_questions").insert({ kp_id: currentKp, ...payload, source: "manual", sort_order: max + 1 });
+      const { data: inserted, error } = await db.from("eng_kp_questions").insert({ kp_id: currentKp, ...payload, source: "manual", sort_order: max + 1 }).select();
       if (error) throw error;
+      if (inserted && inserted[0]) {
+        const p = prog(currentKp);
+        p.active = [String(inserted[0].id), ...(p.active || []).map(String).filter(x => x !== String(inserted[0].id))].slice(0, 10);
+        await saveProgress(currentKp);
+      }
     }
     await loadQuestions(currentKp); renderPractice(currentKp); render();
   } catch (e) { alert("保存题目失败：" + (e.message || JSON.stringify(e))); }
@@ -664,6 +687,9 @@ async function delQuestion(id) {
   try {
     const { error } = await db.from("eng_kp_questions").delete().eq("id", id);
     if (error) throw error;
+    const p = prog(currentKp);
+    p.active = (p.active || []).map(String).filter(x => x !== String(id));
+    await saveProgress(currentKp);
     await loadQuestions(currentKp); renderPractice(currentKp); render();
   } catch (e) { alert("删除失败：" + (e.message || JSON.stringify(e))); }
 }
@@ -692,13 +718,18 @@ ${ref || "（暂无）"}
   if (!qs.length) throw new Error("AI 未返回有效题目");
   const base = nextSort();
   const rows = qs.map((q, i) => ({ kp_id: kpId, ...q, source: "ai", sort_order: base + i }));
-  const { error } = await db.from("eng_kp_questions").insert(rows);
+  const { data: inserted, error } = await db.from("eng_kp_questions").insert(rows).select();
   if (error) throw error;
+  const p = prog(kpId);
+  p.active = [...(p.active || []).map(String), ...(inserted || []).map(r => String(r.id))].slice(-10);
+  await saveProgress(kpId);
   return qs.length;
 }
 
 async function autoReplace(kpId, q) {
-  const p = prog(kpId); delete p.streak[String(q.id)]; await saveProgress(kpId);
+  const p = prog(kpId); delete p.streak[String(q.id)];
+  p.active = (p.active || []).map(String).filter(x => x !== String(q.id));
+  await saveProgress(kpId);
   try {
     const { error } = await db.from("eng_kp_questions").delete().eq("id", q.id);
     if (error) throw error;
@@ -708,8 +739,11 @@ async function autoReplace(kpId, q) {
     await loadQuestions(kpId);
     if (practiceMode && currentKp === kpId) renderPractice(kpId);
     render();
-    toast("该题连续答对 2 次：已移除，AI 已补入同类型新题");
-  } catch (e) { toast("自动换题失败：" + (e.message || "未知错误")); }
+    toast("答对后已移除，AI 已补入相似新题（该知识点仍为 10 题）");
+  } catch (e) {
+    try { await loadQuestions(kpId); if (practiceMode && currentKp === kpId) renderPractice(kpId); render(); } catch (_) {}
+    toast("自动换题失败：" + (e.message || "未知错误"));
+  }
 }
 
 /* ===== v2 新增：标签页 ===== */
@@ -899,8 +933,11 @@ ${ref || "（暂无）"}
     if (!qs.length) throw new Error("AI 未返回有效题目");
     const max = currentQs.reduce((m, x) => Math.max(m, Number(x.sort_order) || 0), 0);
     const rows = qs.map((q, i) => ({ kp_id: currentKp, ...q, source: "ai", sort_order: max + 1 + i }));
-    const { error } = await db.from("eng_kp_questions").insert(rows);
+    const { data: inserted, error } = await db.from("eng_kp_questions").insert(rows).select();
     if (error) throw error;
+    const p = prog(currentKp);
+    p.active = (inserted || []).map(r => String(r.id)).slice(0, 10);
+    await saveProgress(currentKp);
     await loadQuestions(currentKp); renderPractice(currentKp); render();
     alert(`已新增 ${qs.length} 道 AI 选择题（原有题目未被覆盖）。点击查看“答案”可查看答案。`);
   } catch (e) { alert("AI 出题失败：" + (e.message || JSON.stringify(e))); }

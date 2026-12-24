@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>五年级上册口算与脱式计算练习生成器</title>
+<style>
+body{margin:0;background:#eef1f5;font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;color:#222}
+.panel{max-width:900px;margin:20px auto;background:#fff;padding:20px 24px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.panel h1{font-size:20px;margin:0 0 12px}
+fieldset{border:1px solid #d0d7e2;border-radius:8px;margin:0 0 12px;padding:10px 14px}
+legend{font-weight:bold;padding:0 6px}
+label{display:inline-block;margin:4px 14px 4px 0;font-size:14px}
+input[type=number]{width:70px;padding:4px}
+button{padding:8px 18px;border:0;border-radius:6px;background:#1f6feb;color:#fff;font-size:14px;cursor:pointer;margin-right:8px}
+button.secondary{background:#6b7785}
+
+.sheet{width:190mm;max-width:100%;margin:20px auto;background:#fff;padding:14mm 12mm;box-shadow:0 2px 12px rgba(0,0,0,.12);box-sizing:border-box}
+.sheet h2{text-align:center;font-size:20px;margin:0 0 5mm}
+.info{display:flex;justify-content:space-between;font-size:14px;margin-bottom:5mm}
+.info .line{display:inline-block;width:60px;border-bottom:1px solid #333}
+.sec-title{font-size:15px;font-weight:bold;margin:6mm 0 3mm}
+.oral-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm 6mm;font-size:14px}
+.oral{white-space:nowrap}
+.blank{display:inline-block;width:42px;border-bottom:1px solid #333;margin-left:6px;vertical-align:baseline}
+.expr{font-size:14px;margin:0 0 5mm;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.expr .no{min-width:30px}
+.expr .blank{width:100px}
+.ans-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:2mm 6mm;font-size:13px}
+.ans-expr{font-size:13px;margin:0 0 2mm}
+.sec-ans-title{font-size:15px;font-weight:bold;margin:6mm 0 3mm}
+.page-break{page-break-before:always}
+.hide-ans #answers{display:none}
+
+@media print{
+  @page{size:A4;margin:0}
+  body{background:#fff}
+  .panel{display:none}
+  .sheet{box-shadow:none;margin:0;padding:12mm 14mm;width:auto}
+  .page-break{page-break-before:always}
+}
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <h1>五年级上册 口算与脱式计算 练习生成器</h1>
+
+  <fieldset>
+    <legend>一、口算题</legend>
+    <label><input type="checkbox" class="oralK" value="dec_addsub" checked> 小数加减法</label>
+    <label><input type="checkbox" class="oralK" value="dec_mul" checked> 小数乘法</label>
+    <label><input type="checkbox" class="oralK" value="dec_div" checked> 小数除法</label>
+    <label><input type="checkbox" class="oralK" value="dec_shift" checked> 小数乘10、100、1000</label>
+    <label><input type="checkbox" class="oralK" value="frac" checked> 分数加减法</label>
+    <label><input type="checkbox" class="oralK" value="int_md" checked> 整数乘除法</label>
+    <br>题量：<input type="number" id="oralN" min="4" max="80" value="40"> 题
+  </fieldset>
+
+  <fieldset>
+    <legend>二、脱式计算题</legend>
+    <label><input type="checkbox" class="exK" value="int" checked> 整数四则混合运算</label>
+    <label><input type="checkbox" class="exK" value="dec" checked> 小数四则混合运算</label>
+    <label><input type="checkbox" class="exK" value="brk" checked> 带括号的四则混合运算</label>
+    <label><input type="checkbox" class="exK" value="simple" checked> 简便运算</label>
+    <br>题量：<input type="number" id="exprN" min="1" max="30" value="8"> 题
+  </fieldset>
+
+  <label><input type="checkbox" id="showAns" checked> 显示参考答案（打印时也会包含）</label>
+  <br><br>
+  <button onclick="render()">生成</button>
+  <button class="secondary" onclick="window.print()">打印</button>
+</div>
+
+<div class="sheet" id="sheet"></div>
+
+<script>
+/* ---------- exact arithmetic ---------- */
+const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){[a,b]=[b,a%b]}return a||1};
+class Fr{
+  constructor(n,d=1){ if(d<0){n=-n;d=-d} const g=gcd(n,d); this.n=n/g; this.d=d/g; }
+  add(o){return new Fr(this.n*o.d+o.n*this.d,this.d*o.d)}
+  sub(o){return new Fr(this.n*o.d-o.n*this.d,this.d*o.d)}
+  mul(o){return new Fr(this.n*o.n,this.d*o.d)}
+  div(o){return new Fr(this.n*o.d,this.d*o.n)}
+  get isInt(){return this.d===1}
+  get decDigits(){ // decimal places needed, or -1 if the decimal does not terminate
+    let d=this.d,two=0,five=0;
+    while(d%2===0){d/=2;two++}
+    while(d%5===0){d/=5;five++}
+    return d===1?Math.max(two,five):-1;
+  }
+  toStr(){
+    if(this.isInt) return String(this.n);
+    const k=this.decDigits;
+    if(k<0) return `${this.n}/${this.d}`;
+    const scale=10**k, v=this.n*(scale/this.d);
+    const s=String(Math.abs(v)).padStart(k+1,'0');
+    const out=s.slice(0,s.length-k)+'.'+s.slice(s.length-k);
+    return (v<0?'-':'')+out.replace(/0+$/,'').replace(/\.$/,'');
+  }
+}
+
+/* ---------- helpers ---------- */
+const $=id=>document.getElementById(id);
+function ri(a,b){return a+Math.floor(Math.random()*(b-a+1))}
+function pick(arr){return arr[Math.floor(Math.random()*arr.length)]}
+function randDec(lo,hi,dig){const s=10**dig;return new Fr(ri(Math.round(lo*s),Math.round(hi*s)),s)}
+
+/* ---------- oral arithmetic ---------- */
+function genOral(kind){
+  switch(kind){
+    case 'dec_addsub':{
+      const dig=pick([1,1,2]);
+      let a=randDec(0.1,20,dig), b=randDec(0.1,20,dig);
+      const op=pick(['+','-']);
+      if(op==='-' && a.sub(b).n<0) [a,b]=[b,a];
+      const v=op==='+'?a.add(b):a.sub(b);
+      return {text:`${a.toStr()} ${op} ${b.toStr()} =`, ans:v.toStr()};
+    }
+    case 'dec_mul':{
+      const a=randDec(0.1,9.9,1);
+      const b=Math.random()<0.7?new Fr(ri(2,9)):randDec(0.1,9.9,1);
+      return {text:`${a.toStr()} × ${b.toStr()} =`, ans:a.mul(b).toStr()};
+    }
+    case 'dec_div':{
+      const d=ri(2,12), q=randDec(0.1,9.9,1);
+      const a=q.mul(new Fr(d));
+      return {text:`${a.toStr()} ÷ ${d} =`, ans:q.toStr()};
+    }
+    case 'dec_shift':{
+      const a=randDec(0.1,99.9,pick([1,2])), f=pick([10,100,1000]);
+      return {text:`${a.toStr()} × ${f} =`, ans:a.mul(new Fr(f)).toStr()};
+    }
+    case 'frac':{
+      const dens=[2,3,4,5,6,8,10,12];
+      let a=new Fr(ri(1,pick(dens)-1),pick(dens));
+      let b=new Fr(ri(1,pick(dens)-1),pick(dens));
+      const op=pick(['+','-']);
+      if(op==='-' && a.sub(b).n<0) [a,b]=[b,a];
+      const v=op==='+'?a.add(b):a.sub(b);
+      return {text:`${a.n}/${a.d} ${op} ${b.n}/${b.d} =`, ans:v.toStr()};
+    }
+    case 'int_mul':{const a=ri(11,99), b=ri(11,25); return {text:`${a} × ${b} =`, ans:String(a*b)};}
+    case 'int_div':{const b=ri(11,25), q=ri(11,99); return {text:`${b*q} ÷ ${b} =`, ans:String(q)};}
+    case 'int_md': return Math.random()<0.5?genOral('int_mul'):genOral('int_div');
+  }
+}
+
+/* ---------- expressions (keeps track of brackets and exact values) ---------- */
+const PREC={'+':1,'-':1,'×':2,'÷':2};
+const leaf=fr=>({t:fr.toStr(),v:fr,p:3});
+function comb(op,A,B){
+  const p=PREC[op];
+  const at=A.p<p?`(${A.t})`:A.t;
+  const bt=(B.p<3 && B.p<=p)?`(${B.t})`:B.t;
+  let v;
+  if(op==='+') v=A.v.add(B.v);
+  else if(op==='-'){ v=A.v.sub(B.v); if(v.n<0) return null; }
+  else if(op==='×') v=A.v.mul(B.v);
+  else { if(B.v.n===0) return null; v=A.v.div(B.v); }
+  return {t:`${at} ${op} ${bt}`, v, p};
+}
+function brk(X){return {t:`(${X.t})`, v:X.v, p:3}}
+function tree(leaves,ops){
+  if(leaves.length===1) return leaves[0];
+  const k=ri(1,leaves.length-1);
+  const A=tree(leaves.slice(0,k),ops), B=tree(leaves.slice(k),ops);
+  if(!A||!B) return null;
+  return comb(pick(ops),A,B);
+}
+function chainBrk(leaves,ops){
+  const first=comb(pick(ops),leaves[0],leaves[1]);
+  if(!first) return null;
+  let cur=brk(first);
+  for(let i=2;i<leaves.length;i++){
+    const nxt=Math.random()<0.5?comb(pick(ops),cur,leaves[i]):comb(pick(ops),leaves[i],cur);
+    if(!nxt) return null;
+    cur=nxt;
+  }
+  return cur;
+}
+function simpleTemplate(){
+  const a=ri(2,30), b=ri(2,30), c=ri(2,30);
+  const hi=Math.max(b,c), lo=Math.min(b,c);
+  return pick([
+    ()=>({t:`${a} × 25 × 4`, v:new Fr(a*100), p:2}),
+    ()=>({t:`${a} × 125 × 8`, v:new Fr(a*1000), p:2}),
+    ()=>({t:`${a} × ${b} + ${a} × ${c}`, v:new Fr(a*(b+c)), p:1}),
+    ()=>({t:`${a} × ${hi} - ${a} × ${lo}`, v:new Fr(a*(hi-lo)), p:1}),
+    ()=>({t:`${a} × 99 + ${a}`, v:new Fr(a*100), p:1}),
+    ()=>({t:`${a} × 101 - ${a}`, v:new Fr(a*100), p:1}),
+    ()=>({t:`0.25 × ${a} × 4`, v:new Fr(a), p:2}),
+  ])();
+}
+function genExpr(kind){
+  const ops=['+','-','×','÷'];
+  for(let tries=0;tries<3000;tries++){
+    let node=null;
+    if(kind==='simple'){
+      node=simpleTemplate();
+    } else {
+      const dec=kind==='dec';
+      const L=Math.random()<0.4?4:3;
+      const leaves=[];
+      for(let i=0;i<L;i++){
+        leaves.push(leaf(dec
+          ? (Math.random()<0.3?new Fr(ri(2,9)):randDec(0.1,9.9,pick([1,1,2])))
+          : new Fr(ri(2,30))));
+      }
+      node = kind==='brk' ? chainBrk(leaves,ops) : (Math.random()<0.5?tree(leaves,ops):chainBrk(leaves,ops));
+    }
+    if(!node) continue;
+    const v=node.v;
+    if(Math.abs(v.n/v.d)>2000) continue;
+    if(kind==='dec'){ if(v.decDigits<0) continue; }
+    else { if(!v.isInt) continue; }
+    return node;
+  }
+  return null;
+}
+
+/* ---------- build the sheet ---------- */
+function render(){
+  const oralKinds=[...document.querySelectorAll('.oralK:checked')].map(x=>x.value);
+  const exprKinds=[...document.querySelectorAll('.exK:checked')].map(x=>x.value);
+  const N=parseInt($('oralN').value,10)||0, M=parseInt($('exprN').value,10)||0;
+
+  const oral=[], seen=new Set();
+  if(oralKinds.length) for(let i=0;i<N;i++){
+    let it,tries=0;
+    do{ it=genOral(pick(oralKinds)); tries++; } while(seen.has(it.text)&&tries<50);
+    seen.add(it.text); oral.push(it);
+  }
+
+  const expr=[];
+  if(exprKinds.length) for(let i=0;i<M;i++){
+    const node=genExpr(pick(exprKinds));
+    if(node) expr.push({text:node.t, ans:node.v.toStr()});
+  }
+
+  const oralHTML=oral.map((it,i)=>`<div class="oral">${i+1}. ${it.text}<span class="blank"></span></div>`).join('');
+  const exprHTML=expr.map((it,i)=>`<div class="expr"><span class="no">(${i+1})</span><span>${it.text} =</span><span class="blank"></span></div>`).join('');
+  const oralAns=oral.map((it,i)=>`<div>${i+1}. ${it.ans}</div>`).join('');
+  const exprAns=expr.map((it,i)=>`<div class="ans-expr">(${i+1}) ${it.ans}</div>`).join('');
+
+  $('sheet').innerHTML=`
+    <h2>五年级上册 口算与脱式计算</h2>
+    <div class="info">
+      <span>班级：<span class="line"></span></span>
+      <span>姓名：<span class="line"></span></span>
+      <span>日期：<span class="line"></span></span>
+      <span>得分：<span class="line"></span></span>
+    </div>
+    ${oral.length?`<div class="sec-title">一、口算（直接写出得数）</div><div class="oral-grid">${oralHTML}</div>`:''}
+    ${expr.length?`<div class="sec-title">二、脱式计算（能简便的要简便计算）</div>${exprHTML}`:''}
+    <div id="answers" class="sheet page-break" style="box-shadow:none">
+      <h2>参考答案</h2>
+      ${oral.length?`<div class="sec-ans-title">一、口算</div><div class="ans-grid">${oralAns}</div>`:''}
+      ${expr.length?`<div class="sec-ans-title">二、脱式计算</div>${exprAns}`:''}
+    </div>`;
+  applyAnswerVisibility();
+}
+
+function applyAnswerVisibility(){
+  document.body.classList.toggle('hide-ans', !$('showAns').checked);
+}
+$('showAns').addEventListener('change',applyAnswerVisibility);
+
+render();
+</script>
+</body>
+</html>

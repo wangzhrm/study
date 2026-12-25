@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>五年级上册口算与脱式计算练习生成器</title>
 <style>
+:root{--wrap:min(1180px,calc(100vw - 48px))}
+*{box-sizing:border-box}
 body{margin:0;background:#eef1f5;font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;color:#222}
-.panel{max-width:900px;margin:20px auto;background:#fff;padding:20px 24px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.panel{width:var(--wrap);margin:20px auto;background:#fff;padding:20px 28px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
 .panel h1{font-size:20px;margin:0 0 12px}
 fieldset{border:1px solid #d0d7e2;border-radius:8px;margin:0 0 12px;padding:10px 14px}
 legend{font-weight:bold;padding:0 6px}
@@ -15,28 +17,49 @@ input[type=number]{width:70px;padding:4px}
 button{padding:8px 18px;border:0;border-radius:6px;background:#1f6feb;color:#fff;font-size:14px;cursor:pointer;margin-right:8px}
 button.secondary{background:#6b7785}
 
-.sheet{width:190mm;max-width:100%;margin:20px auto;background:#fff;padding:14mm 12mm;box-shadow:0 2px 12px rgba(0,0,0,.12);box-sizing:border-box}
-.sheet h2{text-align:center;font-size:20px;margin:0 0 5mm}
-.info{display:flex;justify-content:space-between;font-size:14px;margin-bottom:5mm}
-.info .line{display:inline-block;width:60px;border-bottom:1px solid #333}
-.sec-title{font-size:15px;font-weight:bold;margin:6mm 0 3mm}
-.oral-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm 6mm;font-size:14px}
+.sheet{width:var(--wrap);margin:20px auto;background:#fff;padding:28px 36px;box-shadow:0 2px 12px rgba(0,0,0,.12)}
+.sheet h2{text-align:center;font-size:22px;margin:0 0 6mm}
+.info{display:flex;justify-content:space-between;gap:16px;font-size:14px;margin-bottom:6mm}
+.info .line{display:inline-block;width:80px;border-bottom:1px solid #333}
+.sec-title{font-size:16px;font-weight:bold;margin:7mm 0 4mm;padding-bottom:2mm;border-bottom:1px solid #e5e9f0}
+.oral-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:5mm 6mm;font-size:15px}
 .oral{white-space:nowrap}
-.blank{display:inline-block;width:42px;border-bottom:1px solid #333;margin-left:6px;vertical-align:baseline}
-.expr{font-size:14px;margin:0 0 5mm;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
-.expr .no{min-width:30px}
-.expr .blank{width:100px}
-.ans-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:2mm 6mm;font-size:13px}
-.ans-expr{font-size:13px;margin:0 0 2mm}
-.sec-ans-title{font-size:15px;font-weight:bold;margin:6mm 0 3mm}
+.blank{display:inline-block;width:56px;border-bottom:1px solid #333;margin-left:6px;vertical-align:baseline}
+.expr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4mm 12mm}
+.expr{font-size:15px;margin:0 0 6mm;break-inside:avoid}
+.expr-q{display:flex;gap:6px;align-items:baseline;margin-bottom:1.5mm;flex-wrap:wrap}
+.expr .no{min-width:32px}
+.expr-work span{display:block;height:9mm;border-bottom:1px solid #d0d7e2}
+.ans-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:2.5mm 6mm;font-size:14px}
+.ans-expr{font-size:14px;margin:0 0 2mm}
+.sec-ans-title{font-size:16px;font-weight:bold;margin:7mm 0 4mm;padding-bottom:2mm;border-bottom:1px solid #e5e9f0}
 .page-break{page-break-before:always}
 .hide-ans #answers{display:none}
+
+@media (max-width:700px){
+  :root{--wrap:calc(100vw - 20px)}
+  .panel{padding:16px}
+  .sheet{padding:20px 16px;margin:12px auto}
+  .oral-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));font-size:14px}
+  .expr-grid{grid-template-columns:1fr}
+}
 
 @media print{
   @page{size:A4;margin:0}
   body{background:#fff}
   .panel{display:none}
-  .sheet{box-shadow:none;margin:0;padding:12mm 14mm;width:auto}
+  .sheet{width:auto;box-shadow:none;margin:0;padding:12mm 14mm}
+  .sheet h2{font-size:20px;margin:0 0 5mm}
+  .info{margin-bottom:5mm}
+  .info .line{width:60px}
+  .sec-title,.sec-ans-title{font-size:15px;margin:6mm 0 3mm;padding:0;border:0}
+  .oral-grid{grid-template-columns:repeat(4,1fr);gap:4mm 6mm;font-size:14px}
+  .blank{width:42px}
+  .expr-grid{display:block}
+  .expr{font-size:14px;margin:0 0 4mm}
+  .expr-work span{height:8mm;border-bottom-color:#bfc8d6}
+  .ans-grid{grid-template-columns:repeat(5,1fr);gap:2mm 6mm;font-size:13px}
+  .ans-expr{font-size:13px}
   .page-break{page-break-before:always}
 }
 </style>
@@ -240,7 +263,7 @@ function render(){
   }
 
   const oralHTML=oral.map((it,i)=>`<div class="oral">${i+1}. ${it.text}<span class="blank"></span></div>`).join('');
-  const exprHTML=expr.map((it,i)=>`<div class="expr"><span class="no">(${i+1})</span><span>${it.text} =</span><span class="blank"></span></div>`).join('');
+  const exprHTML=expr.map((it,i)=>`<div class="expr"><div class="expr-q"><span class="no">(${i+1})</span><span>${it.text} =</span></div><div class="expr-work"><span></span><span></span><span></span><span></span></div></div>`).join('');
   const oralAns=oral.map((it,i)=>`<div>${i+1}. ${it.ans}</div>`).join('');
   const exprAns=expr.map((it,i)=>`<div class="ans-expr">(${i+1}) ${it.ans}</div>`).join('');
 
@@ -253,7 +276,7 @@ function render(){
       <span>得分：<span class="line"></span></span>
     </div>
     ${oral.length?`<div class="sec-title">一、口算（直接写出得数）</div><div class="oral-grid">${oralHTML}</div>`:''}
-    ${expr.length?`<div class="sec-title">二、脱式计算（能简便的要简便计算）</div>${exprHTML}`:''}
+    ${expr.length?`<div class="sec-title">二、脱式计算（能简便的要简便计算）</div><div class="expr-grid">${exprHTML}</div>`:''}
     <div id="answers" class="sheet page-break" style="box-shadow:none">
       <h2>参考答案</h2>
       ${oral.length?`<div class="sec-ans-title">一、口算</div><div class="ans-grid">${oralAns}</div>`:''}
